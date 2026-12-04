@@ -85,14 +85,17 @@
     Programming/e-care rows) is sorted alphabetically by Client and split exactly in half, every day. The halves
     alternate daily: on <strong>Day A</strong> Jasmine gets the A-M half and Cathy the N-Z half; on
     <strong>Day B</strong> they swap. All Insurance PHP rows go to <strong>Melissa</strong> in the Masters report
-    (no individual report is generated for her).</p>
+    (no individual report is generated for her). Insurance rows whose BCBS funding source is for a different state
+    than the division (e.g. OP NYC with BCBS - Other CT) go to neither Jasmine nor Cathy: they're marked
+    <strong>Update Needed</strong> in the Masters report and listed in a <strong>Funding Source Updates</strong>
+    report.</p>
 
   <div class="panel">
     <h3>Exclusions</h3>
     <label class="check"><input type="checkbox" id="excludeOptum"><span>Exclude Optum insurance
       <span class="hint">Utox (drug screen) rows with Optum as the payer are left out of every individual workbook.</span></span></label>
-    <label class="check"><input type="checkbox" id="excludeBcbAnthemCt"><span>Exclude BCB Anthem CT for PHP, Residential, and Detox
-      <span class="hint">BCB Anthem CT rows for PHP, Residential, or Detox are left out of every individual workbook.</span></span></label>
+    <label class="check"><input type="checkbox" id="excludeBcbAnthemCt"><span>Exclude BCBS Anthem CT for PHP, Residential, and Detox
+      <span class="hint">BCBS Anthem CT rows (BCBS - Anthem CT or BCB Anthem CT) for PHP, Residential, or Detox are left out of every individual workbook.</span></span></label>
     <label class="check"><input type="checkbox" id="excludeAnthem"><span>Remove Anthem from Cathy and Jasmine reports
       <span class="hint">Anthem rows are left out of Cathy's and Jasmine's workbooks. They stay in the Masters report.</span></span></label>
     <label class="check"><input type="checkbox" id="excludeDetoxResidential"><span>Don't give anyone Detox or Residential
@@ -124,7 +127,7 @@
     <h3>Custom report (optional) — route a payer to a new staff member</h3>
     <div class="field"><label for="customName">Staff name for this report (leave blank to skip)</label>
       <input type="text" id="customName" autocomplete="off">
-      <span class="hint">Must not be Jasmine, CB, Melissa, Cathy, or Unable to Bill.</span></div>
+      <span class="hint">Must not be Jasmine, CB, Melissa, Cathy, Unable to Bill, or Update Needed.</span></div>
     <div class="field"><label for="customPayers">Payers for this report (comma-separated)</label>
       <input type="text" id="customPayers" autocomplete="off" placeholder="e.g. Cigna, Humana"></div>
     <label class="check"><input type="checkbox" id="customProfessionalOnly" checked><span>Professional claim types only (CMS-1500)

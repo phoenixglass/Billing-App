@@ -41,9 +41,11 @@ HEADERS = [
 ]
 SERVICES = """Acupuncture - Add'l 15 mins|Acupuncture- Self-Pay OPS|Case Management|Crisis Psychotherapy 30-60min|Detox|Detox Scholarship|Drug Screen 13 Panel OPS|Drug Screen 13 Panel OPS- Group|E-CARE Housing Cost|E-care PHP Housing|E-Care Scholarship|EKG Performance|IOP Canaan|IOP NYC|IOP-Wilton|Medication Admin/Injection|No Show: PHP Group|Nutrition Group|Outpatient 53+|Outpatient Group (75-90 minutes)|Outpatient Withdrawal Management (OWM Appeal)|Partial Hospitalization|PHP Census Tracking|PHP: Virtual|Residential 3.5|Residential Suite|Residential: APPEAL|SBI 30 +|Telemed: Day Treatment Mass|Telemed: IOP|Telemed: Outpatient 53+ minutes|Telemed: Outpatient Group - Adolescent""".split("|")
 PAYERS = ["Cigna", "Aetna", "Aetna -", "Humana", "Optum", "Surest (Optum)", "BCBS - Mass CT", "BCBS",
-          "BCB Anthem CT", "Anthem BCBS", "Beacon", "Oxford", "UnitedHealthcare", "Self Pay"]
+          "BCB Anthem CT", "Anthem BCBS", "Beacon", "Oxford", "UnitedHealthcare", "Self Pay",
+          "BCBS - Other CT", "BCBS - Anthem CT", "BCBS - Anthem NY", "BCBS - Other NY", "BCBS - Anthem NJ", "BCBS - Other MA"]
 DIVS = ["CA - PHP", "Detox", "Extended Care", "General Charges", "OP Canaan", "OP Chappaqua",
-        "OP Huntington", "OP Massachussets", "OP NYC", "OP Ramsey", "OP Wilton", "Residential"]
+        "OP Huntington", "OP Massachussets", "OP NYC", "OP Ramsey", "OP Wilton", "Residential",
+        "PHP Canaan", "NYC - PHP", "PHP Wilton", "PHP Ramsey", "PHP"]
 LEVELS = ["Ca-IOP", "Ca-PHP", "Ch-OP", "Ch-Virtual OP WM", "D-Detox", "E-Men", "H-IOP",
           "M-Virtual Day Treatment", "NYC-OP", "NYC-OP WM", "NYC-PHP", "R-Residential", "W-OP", None]
 CLAIMS = ["837I", "CMS-1500", "CMS-1500", "Standard Invoice", "UB-04", None]
@@ -305,7 +307,7 @@ def main():
             inputs.append((s, name))
 
     app = load_python_app()
-    cases = failures = rows_checked = 0
+    cases = failures = rows_checked = update_rows = 0
     for path, name in inputs:
         for js_opts, py_opts in OPTION_SETS:
             cases += 1
@@ -313,21 +315,23 @@ def main():
             subprocess.run(["node", str(BROWSER / "test" / "run.js"), str(path), str(outdir),
                             json.dumps(js_opts), name], check=True, capture_output=True)
             js = json.loads((outdir / "summary.json").read_text())
-            files, invalid, token, wm, split = app.process_workbook(Upload(path, name), **py_opts)
+            files, invalid, token, wm, split, updates = app.process_workbook(Upload(path, name), **py_opts)
             problems = []
             if not js["ok"]:
                 problems.append(f"browser version failed: {js['error']}")
             else:
                 if sorted(files) != sorted(js["files"]):
                     problems.append(f"files {sorted(files)} vs {sorted(js['files'])}")
-                summary_py = (invalid, token, wm, split)
-                summary_js = (js["invalidCount"], js["dateToken"], js["wmCount"], js["splitDay"])
+                summary_py = (invalid, token, wm, split, updates)
+                summary_js = (js["invalidCount"], js["dateToken"], js["wmCount"], js["splitDay"],
+                              js["updateCount"])
                 if summary_py != summary_js:
                     problems.append(f"summary {summary_py} vs {summary_js}")
                 for fname, buf in files.items():
                     if (outdir / fname).exists():
                         problems += compare_files(buf.getvalue(), outdir / fname, fname,
                                                   is_report=not fname.endswith("Masters.xlsx"))
+                        update_rows += fname.startswith("Funding Source Updates")
                         rows_checked += openpyxl.load_workbook(io.BytesIO(buf.getvalue())).worksheets[0].max_row - 1
             status = "ok" if not problems else "MISMATCH"
             failures += bool(problems)
@@ -335,7 +339,8 @@ def main():
             print(f"{status:8} {name[-13:-5]}{tag} {json.dumps(js_opts)[:80]}")
             for p in problems[:4]:
                 print("         ", p)
-    print(f"\n{cases} cases, {rows_checked} output rows compared, {failures} with differences")
+    print(f"\n{cases} cases, {rows_checked} output rows compared, {failures} with differences; "
+          f"{update_rows} cases produced a Funding Source Updates report")
     sys.exit(1 if failures else 0)
 
 

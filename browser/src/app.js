@@ -113,6 +113,11 @@
         "authorized to bill WM."));
     }
     out.appendChild(note("ok", "<strong>✓ Processing complete!</strong>"));
+    if (result.updateCount > 0) {
+      out.appendChild(note("warn", `${result.updateCount} row(s) have a BCBS funding source for a different state ` +
+        "than their division. They were kept out of Jasmine's and Cathy's reports, marked <strong>Update Needed</strong> " +
+        `in the Masters report, and listed in <strong>${escapeHtml(result.updatesFilename)}</strong>.`));
+    }
     if (o.phpToJasmine) out.appendChild(note("info", "PHP: Insurance PHP rows went to <strong>Jasmine</strong> this run, not Melissa."));
     let split;
     if (o.skipCathy) split = `Split day: <strong>Day ${result.splitDay}</strong> — Cathy was skipped, so Jasmine has the whole shared pool.`;

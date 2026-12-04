@@ -105,6 +105,54 @@ The system recognizes e-care variants 'e-care', 'e care', 'ecare', and
 (e.g. "E-care PHP Housing") is e-care, not PHP: it follows the
 Tuesday-only e-care schedule instead of going to Melissa.
 
+### Funding source updates (BCBS location doesn't match the division)
+
+An Insurance row whose BCBS payer is for a different state than its
+division (`GROUPFLD1`), for example `OP NYC` with `BCBS - Other CT`, is
+**not given to Cathy or Jasmine**. It's marked **Update Needed** in the
+Masters workbook and listed in its own report, **`Funding Source Updates -
+MMDDYYYY.xlsx`** (same columns as the Masters, laid out like CB's report).
+The app shows how many rows were flagged.
+
+Each division's state:
+
+| State | Divisions (`GROUPFLD1`) |
+|-------|-------------------------|
+| CT | Detox, OP Canaan, PHP Canaan, CA - PHP (Canaan PHP), OP Wilton, Residential |
+| NY | OP Chappaqua, OP Huntington, OP NYC |
+| NJ | OP Ramsey |
+| MA | OP Massachussets (the export's spelling; "Massachusetts" also works) |
+
+PHP divisions for other locations are covered too: any division with the
+word **PHP** in its name takes the state of the location it names, so
+`NYC - PHP` and `PHP Chappaqua` are NY, `PHP Wilton` and `CA - PHP` are CT
+(`CA` is Canaan), `PHP Ramsey` is NJ, and `Mass PHP` is MA. A PHP division
+that names no location (or locations in two states) isn't flagged.
+
+- **The BCBS location is the state code at the end of the payer name**:
+  `BCBS - Other CT` and `BCBS - Anthem CT` are CT, `BCBS - Anthem NY` is
+  NY. The plan name in the middle doesn't count, so `BCBS - Mass CT` is a
+  **CT** funding source, and an `OP Massachussets` row with it is flagged.
+  `BCB` (as in `BCB Anthem CT`) counts as BCBS.
+- **Only known locations are compared.** A BCBS payer that doesn't end in
+  CT, NY, NJ or MA (`BCBS`, `Anthem BCBS`), or a division not in the table
+  above (`Extended Care`, `General Charges`, ...), is never flagged. The division
+  must match the whole `GROUPFLD1` value (case-insensitive).
+- **Update Needed rows are out of the Jasmine/Cathy split**, so the rest is
+  still divided exactly in half.
+- **It applies whether or not the row bills today.** A Residential row with
+  a NY payer is Update Needed on a Wednesday too, so the funding source is
+  fixed before its billing day.
+- **What comes first:** Self Pay (CB), Melissa's rows (WM, PHP,
+  Aetna/Humana Detox/Residential) and the O'Flynn Karen Unable to Bill rule
+  keep their owners. Update Needed comes before the custom report and the
+  Jasmine/Cathy split. With "Give PHP to Jasmine", a mismatched Insurance
+  PHP row is Update Needed rather than Jasmine's.
+- The per-run exclusions don't apply to the Funding Source Updates report:
+  it's the list of funding sources to fix, not anyone's billing work.
+- The division-to-state table is `DIVISION_STATES` in `billing_rules.py`
+  (and the same table in `browser/src/billing-core.js`).
+
 **Melissa** and the O'Flynn Karen "Unable to Bill" rule take priority over the
 Cathy/Jasmine schedule above:
 - WM/OP WM Program Level rows always go to Melissa, and so does any
@@ -131,7 +179,7 @@ schedule above. The command-line script takes the same options as flags.
 | Option | Flag | Effect |
 |--------|------|--------|
 | Exclude Optum insurance | — | Optum utox (drug screen) rows are left out of the individual workbooks. |
-| Exclude BCB Anthem CT for PHP, Residential, and Detox | — | Those BCB Anthem CT rows are left out of the individual workbooks. |
+| Exclude BCBS Anthem CT for PHP, Residential, and Detox | — | Those BCBS Anthem CT rows (spelled `BCBS - Anthem CT` or `BCB Anthem CT`) are left out of the individual workbooks. |
 | Remove Anthem from Cathy and Jasmine reports | — | Anthem rows are left out of Cathy's and Jasmine's workbooks. |
 | Don't give anyone Detox or Residential | — | Detox/Residential rows are left out of every individual workbook. |
 | Include Programming (Detox/Residential) today | `--include-programming` | Programming bills regardless of the weekday, so it can be worked on a Monday or Wednesday. Billable Programming rows are split between Jasmine and Cathy as usual. E-care is unaffected and stays Tuesday-only. |
@@ -218,7 +266,7 @@ staff member (not Jasmine or Cathy) without a checkbox or a code change:
 
 - **Staff name for this report** — who the matching rows go to. Must not be
   one of the reserved names (Jasmine, CB, Melissa, Cathy, Unable to
-  Bill); the app rejects the run with an error if it collides.
+  Bill, Update Needed); the app rejects the run with an error if it collides.
 - **Payers for this report** — comma-separated, case-insensitive substring
   match against the Payer column, same matching as the custom exclusion
   fields.
@@ -242,7 +290,9 @@ the Professional-only restriction).
 Individual workbooks are generated for **Cathy**, **Jasmine**, and **CB**
 (empty reports are skipped, and Cathy's is not generated at all when
 "Don't give Cathy anything" is on), plus the
-**custom report**'s staff member when that's configured. All other staff
+**custom report**'s staff member when that's configured, and
+**Funding Source Updates - MMDDYYYY** when any row is Update Needed (see
+"Funding source updates" above). All other staff
 (Melissa, Unable to Bill, etc.) are still assigned in the Masters workbook
 but do not receive separate reports.
 
