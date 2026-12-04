@@ -106,7 +106,7 @@
   function isBcbAnthemCtPhpResDetox(payer, service) {
     // "BCBS - Anthem CT" or "BCB Anthem CT": any BCBS Anthem payer located in CT.
     return bcbsPayerState(payer) === "CT" && lower(payer).includes("anthem") &&
-      ["partial hospitalization", "residential", "detox"].some((s) => lower(service).includes(s));
+      (isPhpService(service) || isProgrammingService(service)); // PHP as everywhere else
   }
 
   // ---- BCBS funding source location (billing_rules.py) ----------------------

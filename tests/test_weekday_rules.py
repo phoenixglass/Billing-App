@@ -377,6 +377,11 @@ def test_report_exclusions():
     assert bcb.excludes("Jasmine", "BCBS - Anthem CT", "Detox", "")
     assert bcb.excludes("Jasmine", "BCBS - Anthem CT", "Partial Hospitalization", "")
     assert not bcb.excludes("Jasmine", "BCBS - Anthem CT", "IOP NYC", "")
+    # PHP is recognized as everywhere else: the abbreviation counts, and
+    # e-care that mentions PHP doesn't.
+    assert bcb.excludes("Jasmine", "BCBS - Anthem CT", "PHP: Virtual", "")
+    assert bcb.excludes("Jasmine", "BCB Anthem CT", "No Show: PHP Group", "")
+    assert not bcb.excludes("Jasmine", "BCBS - Anthem CT", "E-care PHP Housing", "")
     assert not bcb.excludes("Jasmine", "BCBS - Anthem NY", "Detox", "")
     assert not bcb.excludes("Jasmine", "BCBS - Other CT", "Detox", "")
     assert ReportExclusions(exclude_detox_residential=True).excludes(

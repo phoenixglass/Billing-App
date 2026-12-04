@@ -365,9 +365,13 @@ def is_bcb_anthem_ct_php_res_detox(payer: str, service: str) -> bool:
     this matches any BCBS (or BCB) Anthem payer whose location is CT (see
     bcbs_payer_state), not one exact spelling. It used to look only for
     "bcb anthem ct", which "BCBS - Anthem CT" doesn't contain.
+
+    PHP is recognized the same way as everywhere else (is_php_service), so
+    "PHP: Virtual" counts as well as "Partial Hospitalization", and an
+    e-care service that mentions PHP ("E-care PHP Housing") doesn't.
     """
     return (bcbs_payer_state(payer) == "CT" and "anthem" in (payer or "").lower() and
-            any(s in (service or "").lower() for s in ["partial hospitalization", "residential", "detox"]))
+            (is_php_service(service) or _is_programming_service(service or "")))
 
 
 class ReportExclusions:
