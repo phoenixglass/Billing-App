@@ -10,6 +10,8 @@ from billing_rules import (
     ReportExclusions,
     assign_staff,
     finalize_workbook,
+    build_funding_source_updates_workbook,
+    funding_source_updates_filename,
 )
 
 stubs_required = False  # no Streamlit in the standalone script; keep for parity if needed
@@ -105,7 +107,9 @@ def step_1_extract_invalid(ws):
 def export_staff_workbooks(wb, wb_path, date_token, exclusions: ReportExclusions = None,
                            skip_cathy: bool = False,
                            custom_report_name: str = None):
-    """Export separate workbooks for Cathy, Jasmine, and CB.
+    """Export separate workbooks for Cathy, Jasmine, and CB, plus the
+    "Funding Source Updates - MMDDYYYY" report when any row is Update
+    Needed (a BCBS funding source for a different state than its division).
 
     All staff (Melissa, Unable to Bill, etc.) are still assigned in the
     Masters workbook, but only Cathy, Jasmine, and CB receive individual
@@ -214,6 +218,15 @@ def export_staff_workbooks(wb, wb_path, date_token, exclusions: ReportExclusions
         save_path = save_folder / f"Unbilled Revenue By Resident and Funding Type {date_token} - {staff_name}.xlsx"
         new_wb.save(save_path)
         print(f"Saved {save_path}")
+
+    # Rows whose BCBS funding source is for the wrong state ("Update
+    # Needed" in the Masters) get their own report instead of going to
+    # Jasmine or Cathy.
+    updates_wb = build_funding_source_updates_workbook(ws)
+    if updates_wb is not None:
+        save_path = save_folder / funding_source_updates_filename(date_token)
+        updates_wb.save(save_path)
+        print(f"Saved {save_path} ({updates_wb.active.max_row - 1} row(s) need a funding source update)")
 
 def main(workbook_path, include_programming: bool = False, exclude_aetna: bool = False,
          skip_cathy: bool = False, split_day: str = None,
@@ -364,8 +377,8 @@ if __name__ == "__main__":
                         help="Staff name for a custom report: "
                              "with --custom-report-payers, every Insurance row whose "
                              "Payer matches goes to this staff member with their own "
-                             "workbook. Must not be Jasmine, CB, Melissa, Cathy, or "
-                             "Unable to Bill.")
+                             "workbook. Must not be Jasmine, CB, Melissa, Cathy, Unable to Bill, "
+                             "or Update Needed.")
     parser.add_argument("--custom-report-payers", default="",
                         help="Comma-separated payer terms (case-insensitive substring "
                              "match) for --custom-report-name.")

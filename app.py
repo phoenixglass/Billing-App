@@ -16,6 +16,9 @@ from billing_rules import (
     ReportExclusions,
     assign_staff,
     finalize_workbook,
+    UPDATE_NEEDED,
+    build_funding_source_updates_workbook,
+    funding_source_updates_filename,
 )
 
 # GCS logging is optional — the app falls back to local logging without it, so
@@ -315,6 +318,11 @@ def process_workbook(uploaded_file, exclude_optum: bool = False,
     report: matching rows go to a new named staff member with their own
     workbook, without a code change. See assign_staff's docstring for the
     exact placement/priority rules.
+
+    Insurance rows whose BCBS payer is for a different state than their
+    division are marked "Update Needed" in the Masters and listed in a
+    "Funding Source Updates - MMDDYYYY.xlsx" report instead of going to
+    Jasmine or Cathy. The number of those rows is returned too.
     """
     exclusions = ReportExclusions(
         exclude_optum=exclude_optum,
@@ -439,6 +447,17 @@ def process_workbook(uploaded_file, exclude_optum: bool = False,
             output_filename = f"{filename_prefix}{staff_name}.xlsx"
             output_files[output_filename] = output
 
+        # Rows whose BCBS funding source is for the wrong state: kept away
+        # from Jasmine and Cathy and listed in their own report.
+        update_count = sum(1 for row in range(2, ws.max_row + 1)
+                           if ws.cell(row, 1).value == UPDATE_NEEDED)
+        updates_wb = build_funding_source_updates_workbook(ws)
+        if updates_wb is not None:
+            output = io.BytesIO()
+            updates_wb.save(output)
+            output.seek(0)
+            output_files[funding_source_updates_filename(date_token)] = output
+
         main_output = io.BytesIO()
         wb.save(main_output)
         main_output.seek(0)
@@ -447,7 +466,7 @@ def process_workbook(uploaded_file, exclude_optum: bool = False,
 
         logger.info(f"Successfully processed file: {uploaded_file.name}, generated {len(output_files)} output files")
 
-        return output_files, invalid_count, date_token, wm_count, split_day
+        return output_files, invalid_count, date_token, wm_count, split_day, update_count
 
     finally:
         # Always cleanup temp file securely
@@ -476,7 +495,10 @@ st.markdown(
     "and split exactly in half, every day. The halves alternate daily: on **Day A** "
     "Jasmine gets the A-M half and Cathy the N-Z half; on **Day B** they swap. All "
     "Insurance PHP rows go to **Melissa** in the Masters report (no individual report "
-    "is generated for her)."
+    "is generated for her). Insurance rows whose BCBS funding source is for a different "
+    "state than the division (e.g. OP NYC with BCBS - Other CT) go to neither Jasmine "
+    "nor Cathy: they're marked **Update Needed** in the Masters report and listed in a "
+    "**Funding Source Updates** report."
 )
 
 exclude_optum = st.checkbox(
@@ -575,8 +597,8 @@ custom_report_name = st.text_input(
         "When set (with the payer list below), every Insurance row whose Payer "
         "matches goes to this staff member instead of Cathy/Jasmine, and they "
         "get their own workbook for this run. Those rows are taken out before "
-        "the Jasmine/Cathy split. Must not be Jasmine, CB, Melissa, Cathy, or "
-        "Unable to Bill."
+        "the Jasmine/Cathy split. Must not be Jasmine, CB, Melissa, Cathy, Unable to Bill, "
+        "or Update Needed."
     ),
 )
 
@@ -695,7 +717,7 @@ if uploaded_file is not None:
     try:
         validate_uploaded_file(uploaded_file)
         st.info("Processing your file...")
-        output_files, invalid_count, date_token, wm_count, split_day_used = process_workbook(
+        output_files, invalid_count, date_token, wm_count, split_day_used, update_count = process_workbook(
             uploaded_file,
             exclude_optum=exclude_optum,
             exclude_bcb_anthem_ct=exclude_bcb_anthem_ct,
@@ -724,6 +746,14 @@ if uploaded_file is not None:
             )
 
         st.success("✓ Processing complete!")
+
+        if update_count:
+            st.warning(
+                f"⚠️ {update_count} row(s) have a BCBS funding source for a different state "
+                "than their division. They were kept out of Jasmine's and Cathy's reports, "
+                "marked **Update Needed** in the Masters report, and listed in "
+                f"**{funding_source_updates_filename(date_token)}**."
+            )
 
         if php_to_jasmine:
             st.info("PHP: Insurance PHP rows went to **Jasmine** this run, not Melissa.")

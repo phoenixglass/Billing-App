@@ -8,8 +8,8 @@ workbooks as the Streamlit app, but:
   on your own computer. The page has no network access at all (its Content
   Security Policy blocks every connection), so it also works offline.
 - **Nothing to install.** No Python, no `.exe`, no admin rights.
-- The finished reports (Jasmine, Cathy, CB, any custom report, and Masters) are
-  saved to your Downloads folder.
+- The finished reports (Jasmine, Cathy, CB, any custom report, Funding Source
+  Updates, and Masters) are saved to your Downloads folder.
 
 ## Using it
 

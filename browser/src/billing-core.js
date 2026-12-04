@@ -27,7 +27,18 @@
   // 09/23/2026 is a known Day A; every calendar day alternates A, B, A, B.
   const SPLIT_DAY_A_ANCHOR_UTC = Date.UTC(2026, 8, 23);
   const SPLIT_DAYS = ["A", "B"];
-  const RESERVED_STAFF_NAMES = ["Jasmine", "CB", "Melissa", "Cathy", "Unable to Bill"];
+  const UPDATE_NEEDED = "Update Needed";
+  const FUNDING_SOURCE_UPDATES_REPORT = "Funding Source Updates";
+  const RESERVED_STAFF_NAMES = ["Jasmine", "CB", "Melissa", "Cathy", "Unable to Bill", UPDATE_NEEDED];
+  // Which state each division (GROUPFLD1) is in, matched against the whole
+  // value, case-insensitively. Same table as DIVISION_STATES in billing_rules.py.
+  const DIVISION_STATES = {
+    "detox": "CT", "op canaan": "CT", "php canaan": "CT", "op wilton": "CT", "residential": "CT",
+    "op chappaqua": "NY", "op huntington": "NY", "op nyc": "NY",
+    "op ramsey": "NJ",
+    "op massachussets": "MA", "op massachusetts": "MA",
+  };
+  const BCBS_LOCATION_STATES = ["CT", "NY", "NJ", "MA"];
   const STATUS_ITEMS = ["Billed", "Unable to Bill", "Contractual Adj", "Incomplete Billings",
     "Utox Batch", "Inclusive Services"];
 
@@ -96,6 +107,29 @@
     return lower(payer).includes("bcb anthem ct") &&
       ["partial hospitalization", "residential", "detox"].some((s) => lower(service).includes(s));
   }
+
+  // ---- BCBS funding source location (billing_rules.py) ----------------------
+
+  function divisionState(division) {
+    const key = text(division).split(/\s+/).filter(Boolean).join(" ").toLowerCase();
+    return Object.prototype.hasOwnProperty.call(DIVISION_STATES, key) ? DIVISION_STATES[key] : null;
+  }
+  /** "BCBS - Other CT" -> "CT": the state code the payer name ends in. */
+  function bcbsPayerState(payer) {
+    const t = (payer || "").trim();
+    if (!/\bbcbs?\b/i.test(t)) return null;
+    const m = /\b([A-Za-z]{2})$/.exec(t);
+    if (!m) return null;
+    const state = m[1].toUpperCase();
+    return BCBS_LOCATION_STATES.includes(state) ? state : null;
+  }
+  function isBcbsLocationMismatch(payer, division) {
+    const ps = bcbsPayerState(payer);
+    if (ps === null) return false;
+    const ds = divisionState(division);
+    return ds !== null && ps !== ds;
+  }
+  const fundingSourceUpdatesFilename = (token) => `${FUNDING_SOURCE_UPDATES_REPORT} - ${token}.xlsx`;
 
   function parseTerms(raw) {
     if (!raw) return [];
@@ -278,6 +312,8 @@
       const service = text(val(row, cols.service));
       const payer = text(val(row, cols.payer)).toLowerCase();
       const claimType = text(val(row, cols.claimType));
+      const division = cols.groupFld1 ? text(val(row, cols.groupFld1)) : "";
+      const updateNeeded = group === "Insurance" && isBcbsLocationMismatch(payer, division);
 
       if (group === "Self Pay") { fixed.set(row, "CB"); others.push(row); continue; }
 
@@ -295,11 +331,16 @@
             (payer.includes("aetna") || payer.includes("humana")) && !isDrugScreen(service)) staff = "Melissa";
       }
       if (!staff && isPhpService(service)) {
-        staff = o.phpToJasmine && group === "Insurance" ? "Jasmine" : "Melissa";
+        if (o.phpToJasmine && group === "Insurance") staff = updateNeeded ? UPDATE_NEEDED : "Jasmine";
+        else staff = "Melissa";
       }
       if (staff) { fixed.set(row, staff); others.push(row); continue; }
 
       if (group !== "Insurance") { fixed.set(row, "Unable to Bill"); others.push(row); continue; }
+
+      // A BCBS funding source for the wrong state never goes to Jasmine,
+      // Cathy, or a custom report, billable today or not.
+      if (updateNeeded) { fixed.set(row, UPDATE_NEEDED); others.push(row); continue; }
 
       if (customActive && (!professionalOnly || isProfessionalClaimType(claimType)) &&
           matchesAnyTerm(payer, o.customReportPayerTerms)) {
@@ -311,7 +352,6 @@
       })) { fixed.set(row, "Unable to Bill"); others.push(row); continue; }
 
       const client = text(val(row, cols.client)).trim();
-      const division = cols.groupFld1 ? text(val(row, cols.groupFld1)) : "";
       const [exJ, exC] = exclusions.splitExclusions(text(val(row, cols.payer)), service, division);
       pool.push({ row, key: client.toLowerCase(), exJ, exC });
     }
@@ -403,8 +443,18 @@
       reports.push({ staff, filename: `${prefix}${staff}.xlsx`, statusColumns: staff !== "CB", rows });
     }
 
+    // Funding Source Updates: every "Update Needed" row (a BCBS funding
+    // source for the wrong state). Laid out like CB's report; the per-run
+    // exclusions don't apply to it.
+    const updateRows = table.rows.filter((r) => plain(val(r, 1)) === UPDATE_NEEDED);
+    if (updateRows.length) {
+      reports.push({ staff: UPDATE_NEEDED, filename: fundingSourceUpdatesFilename(dateToken),
+        statusColumns: false, rows: updateRows });
+    }
+
     return {
       dateToken, prefix, splitDay, wmCount, invalidCount: invalidRows.length,
+      updateCount: updateRows.length, updatesFilename: fundingSourceUpdatesFilename(dateToken),
       invalidRows, invalidHeaders, reports,
       mastersFilename: `${prefix}Masters.xlsx`,
       statusItems: STATUS_ITEMS.concat(["Batch Billings", "IOP"]),
@@ -417,6 +467,6 @@
     billsLikeIop, isProfessionalClaimType, isWmProgramLevel, isNonBillableServiceForWeekday,
     ReportExclusions, validateCustomReportName, extractDateFromFilename, getFilenamePrefix,
     parseWeekdayFromToken, splitDayForDateToken, extractInvalid, assignStaff, processTable,
-    RESERVED_STAFF_NAMES,
+    RESERVED_STAFF_NAMES, UPDATE_NEEDED, divisionState, bcbsPayerState, isBcbsLocationMismatch,
   };
 });

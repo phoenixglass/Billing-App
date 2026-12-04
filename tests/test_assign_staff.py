@@ -777,7 +777,7 @@ def test_custom_report_inactive_without_both_name_and_payers():
 
 def test_validate_custom_report_name_rejects_reserved_names():
     """Reserved staff names (case-insensitive) are rejected for the custom report."""
-    for name in ("jasmine", "CB", "Melissa", "cathy", "Unable to Bill"):
+    for name in ("jasmine", "CB", "Melissa", "cathy", "Unable to Bill", "update needed"):
         try:
             unbilled.validate_custom_report_name(name)
             assert False, f"expected ValueError for reserved name {name!r}"
@@ -789,6 +789,150 @@ def test_validate_custom_report_name_rejects_reserved_names():
     unbilled.validate_custom_report_name("Rosanna")
     unbilled.validate_custom_report_name(None)
     unbilled.validate_custom_report_name("")
+
+
+def _division_sheet(rows):
+    """Build a worksheet from (division, group, service, payer, client,
+    claim_type) rows, for the BCBS funding source location tests."""
+    wb = Workbook()
+    ws = wb.active
+    ws.append(HEADERS)
+    for division, group, service, payer, client, claim_type in rows:
+        ws.append(["", division, group, service, payer, "Smith, John", "OP",
+                   client, claim_type])
+    return ws
+
+
+def test_bcbs_location_mismatch_is_update_needed_not_jasmine_or_cathy():
+    """The rows from the screenshot: every BCBS payer whose location doesn't
+    match the division is Update Needed; the matching one is split as usual."""
+    ws = _division_sheet([
+        ("OP Chappaqua", "Insurance", "Individual Therapy", "BCBS - Other CT", "Taveras, Kiara", "CMS-1500"),
+        ("OP Massachussets", "Insurance", "Individual Therapy", "BCBS - Mass CT", "Willis, Stephen", "CMS-1500"),
+        ("OP Massachussets", "Insurance", "Individual Therapy", "BCBS - Anthem CT", "Trinchillo, Joseph", "CMS-1500"),
+        ("OP NYC", "Insurance", "IOP NYC", "BCBS - Other CT", "Fisher, Kristin", "837I"),
+        ("OP NYC", "Insurance", "Individual Therapy", "BCBS - Anthem CT", "Salines, Jenna", "CMS-1500"),
+        ("OP Wilton", "Insurance", "IOP-Wilton", "BCBS - Other NY", "Frisch, Kevin", "837I"),
+        ("Residential", "Insurance", "Residential 3.5", "BCBS - Anthem NY", "Wells, Jarrett", "837I"),
+        ("Residential", "Insurance", "Residential 3.5", "BCBS - Other NY", "Costello, Kathleen", "837I"),
+        # Matches: CT payer in a CT division, NY payer in a NY division.
+        ("Detox", "Insurance", "Detox", "BCBS - Anthem CT", "Parker, Sandra", "837I"),
+        ("OP NYC", "Insurance", "Individual Therapy", "BCBS - Anthem NY", "Zeller, Zoe", "CMS-1500"),
+    ])
+    assign_staff(ws, TUESDAY)  # Day A; Programming bills on Tuesdays
+    staff = _staff_by_client(ws)
+    for client in ("Taveras, Kiara", "Willis, Stephen", "Trinchillo, Joseph",
+                   "Fisher, Kristin", "Salines, Jenna", "Frisch, Kevin",
+                   "Wells, Jarrett", "Costello, Kathleen"):
+        assert staff[client] == "Update Needed", client
+    assert staff["Parker, Sandra"] == "Jasmine"
+    assert staff["Zeller, Zoe"] == "Cathy"
+
+
+def test_update_needed_rows_do_not_count_toward_the_split():
+    """Update Needed rows leave the shared pool, so the rest is still split
+    exactly in half."""
+    rows = [("OP NYC", "Insurance", "Individual Therapy", "Magellan", f"Pool{i:04d}", "CMS-1500")
+            for i in range(10)]
+    rows += [("OP NYC", "Insurance", "Individual Therapy", "BCBS - Other CT", f"Wrong{i:04d}", "CMS-1500")
+             for i in range(7)]
+    ws = _division_sheet(rows)
+    assign_staff(ws, WEDNESDAY)
+    assignments = _assignments(ws)
+    assert assignments.count("Update Needed") == 7
+    assert assignments.count("Jasmine") == 5
+    assert assignments.count("Cathy") == 5
+
+
+def test_update_needed_applies_even_when_not_billable_today():
+    """A mismatched row is Update Needed even on a day its service wouldn't
+    bill: the funding source needs fixing either way. A matching one is
+    still Unable to Bill on that day."""
+    ws = _division_sheet([
+        ("Residential", "Insurance", "Residential 3.5", "BCBS - Other NY", "Wells, Jarrett", "837I"),
+        ("Residential", "Insurance", "Residential 3.5", "BCBS - Other CT", "Match, Mo", "837I"),
+    ])
+    assign_staff(ws, WEDNESDAY)  # Programming doesn't bill on Wednesdays
+    staff = _staff_by_client(ws)
+    assert staff["Wells, Jarrett"] == "Update Needed"
+    assert staff["Match, Mo"] == "Unable to Bill"
+
+
+def test_higher_priority_rules_win_over_update_needed():
+    """Self Pay (CB), Melissa's rows, and the O'Flynn Karen rule keep their
+    owners even with a mismatched BCBS payer."""
+    wb = Workbook()
+    ws = wb.active
+    ws.append(HEADERS)
+    ws.append(["", "OP NYC", "Self Pay", "Individual Therapy", "BCBS - Other CT",
+               "Smith, John", "OP", "Self, Sam", "CMS-1500"])
+    ws.append(["", "OP NYC", "Insurance", "Individual Therapy", "BCBS - Other CT",
+               "Smith, John", "NYC-OP WM", "Wm, Wes", "CMS-1500"])
+    ws.append(["", "OP NYC", "Insurance", "Partial Hospitalization", "BCBS - Other CT",
+               "Smith, John", "OP", "Php, Pat", "837I"])
+    ws.append(["", "OP NYC", "Insurance", "Individual Therapy", "BCBS - Other CT",
+               "O'Flynn, Karen", "OP", "Oflynn, Ola", "CMS-1500"])
+    ws.append(["", "OP NYC", None, "Individual Therapy", "BCBS - Other CT",
+               "Smith, John", "OP", "Blank, Bea", "CMS-1500"])
+    assign_staff(ws, WEDNESDAY)
+    staff = _staff_by_client(ws)
+    assert staff["Self, Sam"] == "CB"
+    assert staff["Wm, Wes"] == "Melissa"
+    assert staff["Php, Pat"] == "Melissa"
+    assert staff["Oflynn, Ola"] == "Unable to Bill"
+    assert staff["Blank, Bea"] == "Unable to Bill"  # not Insurance
+
+
+def test_php_to_jasmine_does_not_give_jasmine_a_mismatched_row():
+    """With Give PHP to Jasmine, a mismatched Insurance PHP row is Update
+    Needed instead of Jasmine's; a matching one is still Jasmine's."""
+    ws = _division_sheet([
+        ("OP NYC", "Insurance", "Partial Hospitalization", "BCBS - Other CT", "Php, Wrong", "837I"),
+        ("OP NYC", "Insurance", "Partial Hospitalization", "BCBS - Other NY", "Php, Right", "837I"),
+    ])
+    assign_staff(ws, WEDNESDAY, php_to_jasmine=True)
+    staff = _staff_by_client(ws)
+    assert staff["Php, Wrong"] == "Update Needed"
+    assert staff["Php, Right"] == "Jasmine"
+
+
+def test_update_needed_comes_before_the_custom_report():
+    """A custom report for BCBS only claims rows whose location matches."""
+    ws = _division_sheet([
+        ("OP NYC", "Insurance", "Individual Therapy", "BCBS - Other CT", "Wrong, Wy", "CMS-1500"),
+        ("OP NYC", "Insurance", "Individual Therapy", "BCBS - Other NY", "Right, Ry", "CMS-1500"),
+    ])
+    assign_staff(ws, WEDNESDAY, custom_report_name="Karen", custom_report_payer_terms=["bcbs"])
+    staff = _staff_by_client(ws)
+    assert staff["Wrong, Wy"] == "Update Needed"
+    assert staff["Right, Ry"] == "Karen"
+
+
+def test_funding_source_updates_workbook_lists_only_update_needed_rows():
+    """The Funding Source Updates report has the Masters' columns and every
+    Update Needed row, and nothing when there are none."""
+    ws = _division_sheet([
+        ("OP NYC", "Insurance", "Individual Therapy", "BCBS - Other CT", "Wrong, Wy", "CMS-1500"),
+        ("OP NYC", "Insurance", "Individual Therapy", "Magellan", "Adams, Ann", "CMS-1500"),
+        ("OP Wilton", "Insurance", "Individual Therapy", "BCBS - Anthem NY", "Frisch, Kevin", "CMS-1500"),
+    ])
+    assign_staff(ws, WEDNESDAY)
+    wb = unbilled.build_funding_source_updates_workbook(ws)
+    out = wb.active
+    assert [c.value for c in out[1]] == HEADERS
+    client_col = HEADERS.index("Client") + 1
+    assert sorted(out.cell(r, client_col).value for r in range(2, out.max_row + 1)) == \
+        ["Frisch, Kevin", "Wrong, Wy"]
+    assert all(out.cell(r, 1).value == "Update Needed" for r in range(2, out.max_row + 1))
+    assert out.auto_filter.ref
+    assert unbilled.funding_source_updates_filename("12042026") == \
+        "Funding Source Updates - 12042026.xlsx"
+
+    ws = _division_sheet([
+        ("Detox", "Insurance", "Detox", "BCBS - Anthem CT", "Parker, Sandra", "837I"),
+    ])
+    assign_staff(ws, TUESDAY)
+    assert unbilled.build_funding_source_updates_workbook(ws) is None
 
 
 if __name__ == '__main__':

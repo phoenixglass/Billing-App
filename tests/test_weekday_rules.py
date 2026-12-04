@@ -47,6 +47,9 @@ from billing_rules import (
     split_day_for_date_token,
     SPLIT_DAY_A_ANCHOR,
     ReportExclusions,
+    bcbs_payer_state,
+    division_state,
+    is_bcbs_location_mismatch,
 )
 
 
@@ -394,6 +397,56 @@ def test_report_exclusions():
     assert not division.excludes("Jasmine", "BCBS NY", "Therapy", "OP Wilton")
 
 
+def test_bcbs_payer_state_is_the_trailing_state_code():
+    """A BCBS payer's location is the state code it ends in, not the plan in
+    the middle: "BCBS - Mass CT" is a CT funding source."""
+    assert bcbs_payer_state("BCBS - Other CT") == "CT"
+    assert bcbs_payer_state("BCBS - Mass CT") == "CT"
+    assert bcbs_payer_state("BCBS - Anthem NY") == "NY"
+    assert bcbs_payer_state("bcbs - other nj ") == "NJ"
+    assert bcbs_payer_state("BCBS - Other MA") == "MA"
+    assert bcbs_payer_state("BCB Anthem CT") == "CT"
+    # Not BCBS, or BCBS with no recognizable location.
+    assert bcbs_payer_state("Cigna CT") is None
+    assert bcbs_payer_state("BCBS") is None
+    assert bcbs_payer_state("Anthem BCBS") is None
+    assert bcbs_payer_state("BCBS - Federal") is None
+    assert bcbs_payer_state("BCBS - Other PA") is None
+    assert bcbs_payer_state(None) is None
+
+
+def test_division_state():
+    """Every division on the list maps to its state; anything else is unknown."""
+    expected = {
+        "CT": ["Detox", "OP Canaan", "PHP Canaan", "OP Wilton", "Residential"],
+        "NY": ["OP Chappaqua", "OP Huntington", "OP NYC"],
+        "NJ": ["OP Ramsey"],
+        "MA": ["OP Massachussets", "OP Massachusetts"],
+    }
+    for state, divisions in expected.items():
+        for division in divisions:
+            assert division_state(division) == state, division
+    assert division_state("  op   nyc ") == "NY"
+    # Whole-value match only, and unlisted divisions are unknown.
+    assert division_state("CA - PHP") is None
+    assert division_state("OP Wilton Annex") is None
+    assert division_state("") is None
+    assert division_state(None) is None
+
+
+def test_is_bcbs_location_mismatch():
+    assert is_bcbs_location_mismatch("BCBS - Other CT", "OP NYC")
+    assert is_bcbs_location_mismatch("BCBS - Mass CT", "OP Massachussets")
+    assert is_bcbs_location_mismatch("BCBS - Other NY", "OP Wilton")
+    assert is_bcbs_location_mismatch("BCBS - Anthem CT", "OP Ramsey")
+    assert not is_bcbs_location_mismatch("BCBS - Anthem CT", "Detox")
+    assert not is_bcbs_location_mismatch("BCBS - Anthem NY", "OP NYC")
+    # Unknown on either side is never a mismatch.
+    assert not is_bcbs_location_mismatch("BCBS", "OP NYC")
+    assert not is_bcbs_location_mismatch("BCBS - Other NY", "CA - PHP")
+    assert not is_bcbs_location_mismatch("Cigna CT", "OP NYC")
+
+
 def test_aetna_payer():
     """Aetna is matched case-insensitively, including longer plan names."""
     assert is_aetna_payer('Aetna')
@@ -534,5 +587,14 @@ if __name__ == '__main__':
 
     test_matches_any_term()
     print("✓ test_matches_any_term passed")
+
+    test_bcbs_payer_state_is_the_trailing_state_code()
+    print("✓ test_bcbs_payer_state_is_the_trailing_state_code passed")
+
+    test_division_state()
+    print("✓ test_division_state passed")
+
+    test_is_bcbs_location_mismatch()
+    print("✓ test_is_bcbs_location_mismatch passed")
 
     print("\nAll tests passed!")

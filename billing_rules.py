@@ -44,6 +44,13 @@ goes to Cathy or Jasmine is split exactly in half between the two:
 - GROUPFLD2 values other than "Insurance" or "Self Pay" never reach
   Cathy or Jasmine.
 
+Funding source updates: an Insurance row whose BCBS payer is for a
+different state than its division (GROUPFLD1) — e.g. "OP NYC" with
+"BCBS - Other CT" — never reaches Cathy or Jasmine. It is marked
+"Update Needed" in the Masters workbook and listed in its own
+"Funding Source Updates - MMDDYYYY" report instead (see
+is_bcbs_location_mismatch and DIVISION_STATES).
+
 Optional, per-run overrides (all off by default; nothing below changes the
 standard schedule unless the operator turns it on for that run):
 - include_programming: bill Programming (Detox, Residential) regardless of
@@ -60,8 +67,9 @@ standard schedule unless the operator turns it on for that run):
   They are applied before the Jasmine/Cathy split, so the rows that
   actually reach the two reports are what gets divided in half.
 """
+import re
 from datetime import date, datetime
-from typing import Tuple
+from typing import Optional, Tuple
 
 import openpyxl
 from openpyxl.utils import get_column_letter
@@ -80,6 +88,33 @@ PHP_KEYWORDS = ("partial hospitalization", "php")
 # day, change this date (or force the day for one run via split_day).
 SPLIT_DAY_A_ANCHOR = date(2026, 9, 23)
 SPLIT_DAYS = ("A", "B")
+
+# Which state each division (the GROUPFLD1 column) is in, for the BCBS
+# funding source check (see is_bcbs_location_mismatch). Keys are matched
+# against the whole GROUPFLD1 value, case-insensitively, so "OP Wilton"
+# matches but "OP Wilton Annex" doesn't; a division not listed here is
+# never flagged, because its state isn't known. "Massachussets" is the
+# spelling the export uses; the correct spelling is accepted too.
+DIVISION_STATES = {
+    "detox": "CT",
+    "op canaan": "CT",
+    "php canaan": "CT",
+    "op wilton": "CT",
+    "residential": "CT",
+    "op chappaqua": "NY",
+    "op huntington": "NY",
+    "op nyc": "NY",
+    "op ramsey": "NJ",
+    "op massachussets": "MA",
+    "op massachusetts": "MA",
+}
+# State codes a BCBS payer name can end in ("BCBS - Other CT").
+BCBS_LOCATION_STATES = ("CT", "NY", "NJ", "MA")
+
+# What the Masters workbook says for a row whose BCBS funding source needs
+# updating, and the report those rows are listed in.
+UPDATE_NEEDED = "Update Needed"
+FUNDING_SOURCE_UPDATES_REPORT = "Funding Source Updates"
 
 def parse_weekday_from_token(date_token: str) -> Tuple[int, bool]:
     """
@@ -244,6 +279,79 @@ def is_wm_program_level(cell_value) -> bool:
     return "WM" in str(cell_value or "").upper()
 
 
+def division_state(division) -> Optional[str]:
+    """Return the state ("CT", "NY", "NJ", "MA") of a GROUPFLD1 division,
+    or None if the division isn't in DIVISION_STATES."""
+    key = " ".join(str(division or "").split()).lower()
+    return DIVISION_STATES.get(key)
+
+
+def bcbs_payer_state(payer) -> Optional[str]:
+    """Return the location of a BCBS payer, or None if it isn't BCBS or
+    doesn't name one.
+
+    The location is the state code at the end of the payer name:
+    "BCBS - Other CT" -> "CT", "BCBS - Anthem NY" -> "NY". It is the last
+    word, not the plan in the middle, so "BCBS - Mass CT" is a CT funding
+    source, not a Massachusetts one. "BCB" (as in "BCB Anthem CT") counts
+    as BCBS. A BCBS payer that doesn't end in one of BCBS_LOCATION_STATES
+    ("BCBS", "Anthem BCBS") has no location to compare, so it's None.
+    """
+    text = str(payer or "").strip()
+    if not re.search(r"\bbcbs?\b", text, re.IGNORECASE):
+        return None
+    match = re.search(r"\b([A-Za-z]{2})$", text)
+    if not match:
+        return None
+    state = match.group(1).upper()
+    return state if state in BCBS_LOCATION_STATES else None
+
+
+def is_bcbs_location_mismatch(payer, division) -> bool:
+    """Return True if a BCBS payer's location doesn't match the division's
+    state, e.g. "BCBS - Other CT" in "OP NYC" (NY).
+
+    Only flags rows where both states are known: a non-BCBS payer, a BCBS
+    payer with no location, or a division missing from DIVISION_STATES is
+    never a mismatch.
+    """
+    payer_state = bcbs_payer_state(payer)
+    if payer_state is None:
+        return False
+    div_state = division_state(division)
+    return div_state is not None and payer_state != div_state
+
+
+def funding_source_updates_filename(date_token: str) -> str:
+    """"Funding Source Updates - MMDDYYYY.xlsx"."""
+    return f"{FUNDING_SOURCE_UPDATES_REPORT} - {date_token}.xlsx"
+
+
+def build_funding_source_updates_workbook(ws):
+    """Return a workbook listing every row of the processed Masters sheet
+    ws whose Staff/Status is UPDATE_NEEDED, or None if there are none.
+
+    Same columns as the Masters (Staff/Status first), bold header, columns
+    sized to fit, and a filter on the header row, like CB's report. The
+    per-run report exclusions don't apply to it: it's the list of funding
+    sources to fix, not anyone's billing work.
+    """
+    rows = [row for row in range(2, ws.max_row + 1)
+            if ws.cell(row, 1).value == UPDATE_NEEDED]
+    if not rows:
+        return None
+    wb = openpyxl.Workbook()
+    out = wb.active
+    out.title = "Sheet1"
+    for col in range(1, ws.max_column + 1):
+        out.cell(1, col).value = ws.cell(1, col).value
+    for new_row, row in enumerate(rows, start=2):
+        for col in range(1, ws.max_column + 1):
+            out.cell(new_row, col).value = ws.cell(row, col).value
+    finalize_workbook(wb, skip_status_columns=True)
+    return wb
+
+
 def is_anthem_payer(payer: str) -> bool:
     """Return True if the payer contains 'anthem'."""
     return "anthem" in (payer or "").lower()
@@ -335,7 +443,7 @@ class ReportExclusions:
 # report's name (see assign_staff's custom_report_name) must not collide
 # with one of these, or its rows would be indistinguishable from that
 # staff's own.
-RESERVED_STAFF_NAMES = ("Jasmine", "CB", "Melissa", "Cathy", "Unable to Bill")
+RESERVED_STAFF_NAMES = ("Jasmine", "CB", "Melissa", "Cathy", "Unable to Bill", UPDATE_NEEDED)
 
 
 def validate_custom_report_name(name: str) -> None:
@@ -391,6 +499,15 @@ def assign_staff(ws, date_token: str = None, include_programming: bool = False,
       on Day B they swap.
     - Any other Insurance row (not billable that day), or any row that is
       neither Self Pay nor Insurance, is Unable to Bill.
+    - Funding source updates: an Insurance row whose BCBS payer's location
+      doesn't match its division's state (see is_bcbs_location_mismatch)
+      is marked UPDATE_NEEDED ("Update Needed") instead of going to
+      Jasmine, Cathy, or a custom report, and doesn't count toward the
+      split. That includes rows that wouldn't be billable today: the
+      funding source needs fixing either way. Only Self Pay (CB), Melissa's
+      rows, and the O'Flynn Karen Unable to Bill rule come before it; with
+      php_to_jasmine, a mismatched Insurance PHP row is Update Needed rather
+      than Jasmine's.
     - Melissa (WM/OP WM Program Level, PHP/Partial Hospitalization, or
       Aetna/Humana Detox/Residential) and the O'Flynn Karen OP
       Chappaqua/OP NYC "Unable to Bill" rule take priority over all of the
@@ -504,6 +621,12 @@ def assign_staff(ws, date_token: str = None, include_programming: bool = False,
         service = str(ws.cell(row, cols['service']).value or "")
         payer = str(ws.cell(row, cols['payer']).value or "").lower()
         claim_type = str(ws.cell(row, cols['claim_type']).value or "")
+        division = (str(ws.cell(row, cols['group_fld1']).value or "")
+                    if 'group_fld1' in cols else "")
+        # The BCBS location doesn't match the division's state: this row's
+        # funding source needs updating before Jasmine or Cathy can bill it.
+        update_needed = (group == "Insurance"
+                         and is_bcbs_location_mismatch(payer, division))
 
         # CB: Self Pay bills every service every day, no exceptions. This
         # overrides every other rule.
@@ -542,7 +665,10 @@ def assign_staff(ws, date_token: str = None, include_programming: bool = False,
         # unless php_to_jasmine is on for this run, in which case Insurance
         # PHP goes to Jasmine instead, on top of her half of the split.
         if not staff and is_php_service(service):
-            staff = "Jasmine" if (php_to_jasmine and group == "Insurance") else "Melissa"
+            if php_to_jasmine and group == "Insurance":
+                staff = UPDATE_NEEDED if update_needed else "Jasmine"
+            else:
+                staff = "Melissa"
 
         if staff:
             fixed_staff[row] = staff
@@ -552,6 +678,14 @@ def assign_staff(ws, date_token: str = None, include_programming: bool = False,
         # Jasmine and Cathy only ever receive Insurance rows.
         if group != "Insurance":
             fixed_staff[row] = "Unable to Bill"
+            other_rows.append(row)
+            continue
+
+        # A BCBS funding source for the wrong state never goes to Jasmine,
+        # Cathy, or a custom report, billable today or not: it's marked
+        # Update Needed and listed in the Funding Source Updates report.
+        if update_needed:
+            fixed_staff[row] = UPDATE_NEEDED
             other_rows.append(row)
             continue
 
@@ -578,8 +712,6 @@ def assign_staff(ws, date_token: str = None, include_programming: bool = False,
             continue
 
         client = str(ws.cell(row, cols['client']).value or "").strip()
-        division = (str(ws.cell(row, cols['group_fld1']).value or "")
-                    if 'group_fld1' in cols else "")
         excl_jasmine, excl_cathy = exclusions.split_exclusions(
             str(ws.cell(row, cols['payer']).value or ""), service, division)
         shared_pool.append((row, client, excl_jasmine, excl_cathy))

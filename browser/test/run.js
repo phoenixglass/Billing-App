@@ -22,6 +22,7 @@ async function main() {
     summary = {
       ok: true, files: files.map((f) => f.filename), invalidCount: result.invalidCount,
       dateToken: result.dateToken, wmCount: result.wmCount, splitDay: result.splitDay,
+      updateCount: result.updateCount,
     };
   } catch (e) {
     summary = { ok: false, error: e.message };
