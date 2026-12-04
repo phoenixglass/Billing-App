@@ -123,6 +123,12 @@ Each division's state:
 | NJ | OP Ramsey |
 | MA | OP Massachussets (the export's spelling; "Massachusetts" also works) |
 
+PHP divisions for other locations are covered too: any division with the
+word **PHP** in its name takes the state of the location it names, so
+`NYC - PHP` and `PHP Chappaqua` are NY, `PHP Wilton` and `CA - PHP` are CT
+(`CA` is Canaan), `PHP Ramsey` is NJ, and `Mass PHP` is MA. A PHP division
+that names no location (or locations in two states) isn't flagged.
+
 - **The BCBS location is the state code at the end of the payer name**:
   `BCBS - Other CT` and `BCBS - Anthem CT` are CT, `BCBS - Anthem NY` is
   NY. The plan name in the middle doesn't count, so `BCBS - Mass CT` is a

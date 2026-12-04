@@ -439,6 +439,20 @@ def test_division_state():
         for division in divisions:
             assert division_state(division) == state, division
     assert division_state("  op   nyc ") == "NY"
+    # Other PHP divisions take the state of the location they name.
+    assert division_state("NYC - PHP") == "NY"
+    assert division_state("PHP NYC") == "NY"
+    assert division_state("Chappaqua PHP") == "NY"
+    assert division_state("PHP Huntington") == "NY"
+    assert division_state("PHP - Wilton") == "CT"
+    assert division_state("Ca-PHP") == "CT"
+    assert division_state("PHP Ramsey") == "NJ"
+    assert division_state("Mass PHP") == "MA"
+    # No location, conflicting locations, or no PHP: not known.
+    assert division_state("PHP") is None
+    assert division_state("PHP NYC/Wilton") is None
+    assert division_state("NYC Annex") is None
+    assert division_state("Capital PHP") is None  # "ca" must be a whole word
     # Whole-value match only, and unlisted divisions are unknown.
     assert division_state("Extended Care") is None
     assert division_state("OP Wilton Annex") is None

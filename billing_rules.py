@@ -109,6 +109,16 @@ DIVISION_STATES = {
     "op massachussets": "MA",
     "op massachusetts": "MA",
 }
+# PHP divisions are named for their location in more than one way ("CA -
+# PHP", "PHP Canaan"), so any division with the word PHP in it that isn't
+# listed above takes the state of the location word it contains. "ca" is
+# Canaan, as in "CA - PHP" (and the export's "Ca-PHP" program level).
+PHP_LOCATION_STATES = {
+    "canaan": "CT", "ca": "CT", "wilton": "CT",
+    "chappaqua": "NY", "huntington": "NY", "nyc": "NY",
+    "ramsey": "NJ",
+    "massachussets": "MA", "massachusetts": "MA", "mass": "MA",
+}
 # State codes a BCBS payer name can end in ("BCBS - Other CT").
 BCBS_LOCATION_STATES = ("CT", "NY", "NJ", "MA")
 
@@ -282,9 +292,21 @@ def is_wm_program_level(cell_value) -> bool:
 
 def division_state(division) -> Optional[str]:
     """Return the state ("CT", "NY", "NJ", "MA") of a GROUPFLD1 division,
-    or None if the division isn't in DIVISION_STATES."""
+    or None if it isn't known.
+
+    A division listed in DIVISION_STATES uses that state. Otherwise, a
+    division with the word PHP in it ("NYC - PHP", "PHP Wilton") takes the
+    state of the location word it names (PHP_LOCATION_STATES); if it names
+    none, or locations in different states, its state isn't known.
+    """
     key = " ".join(str(division or "").split()).lower()
-    return DIVISION_STATES.get(key)
+    if key in DIVISION_STATES:
+        return DIVISION_STATES[key]
+    words = re.findall(r"[a-z]+", key)
+    if "php" not in words:
+        return None
+    states = {PHP_LOCATION_STATES[w] for w in words if w in PHP_LOCATION_STATES}
+    return states.pop() if len(states) == 1 else None
 
 
 def bcbs_payer_state(payer) -> Optional[str]:

@@ -45,7 +45,7 @@ PAYERS = ["Cigna", "Aetna", "Aetna -", "Humana", "Optum", "Surest (Optum)", "BCB
           "BCBS - Other CT", "BCBS - Anthem CT", "BCBS - Anthem NY", "BCBS - Other NY", "BCBS - Anthem NJ", "BCBS - Other MA"]
 DIVS = ["CA - PHP", "Detox", "Extended Care", "General Charges", "OP Canaan", "OP Chappaqua",
         "OP Huntington", "OP Massachussets", "OP NYC", "OP Ramsey", "OP Wilton", "Residential",
-        "PHP Canaan"]
+        "PHP Canaan", "NYC - PHP", "PHP Wilton", "PHP Ramsey", "PHP"]
 LEVELS = ["Ca-IOP", "Ca-PHP", "Ch-OP", "Ch-Virtual OP WM", "D-Detox", "E-Men", "H-IOP",
           "M-Virtual Day Treatment", "NYC-OP", "NYC-OP WM", "NYC-PHP", "R-Residential", "W-OP", None]
 CLAIMS = ["837I", "CMS-1500", "CMS-1500", "Standard Invoice", "UB-04", None]

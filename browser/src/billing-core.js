@@ -38,6 +38,14 @@
     "op ramsey": "NJ",
     "op massachussets": "MA", "op massachusetts": "MA",
   };
+  // Any other division with the word PHP in it takes the state of the
+  // location it names. Same table as PHP_LOCATION_STATES in billing_rules.py.
+  const PHP_LOCATION_STATES = {
+    canaan: "CT", ca: "CT", wilton: "CT",
+    chappaqua: "NY", huntington: "NY", nyc: "NY",
+    ramsey: "NJ",
+    massachussets: "MA", massachusetts: "MA", mass: "MA",
+  };
   const BCBS_LOCATION_STATES = ["CT", "NY", "NJ", "MA"];
   const STATUS_ITEMS = ["Billed", "Unable to Bill", "Contractual Adj", "Incomplete Billings",
     "Utox Batch", "Inclusive Services"];
@@ -113,7 +121,12 @@
 
   function divisionState(division) {
     const key = text(division).split(/\s+/).filter(Boolean).join(" ").toLowerCase();
-    return Object.prototype.hasOwnProperty.call(DIVISION_STATES, key) ? DIVISION_STATES[key] : null;
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    if (has(DIVISION_STATES, key)) return DIVISION_STATES[key];
+    const words = key.match(/[a-z]+/g) || [];
+    if (!words.includes("php")) return null;
+    const states = new Set(words.filter((w) => has(PHP_LOCATION_STATES, w)).map((w) => PHP_LOCATION_STATES[w]));
+    return states.size === 1 ? [...states][0] : null;
   }
   /** "BCBS - Other CT" -> "CT": the state code the payer name ends in. */
   function bcbsPayerState(payer) {
