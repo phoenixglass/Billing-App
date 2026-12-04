@@ -118,7 +118,7 @@ Each division's state:
 
 | State | Divisions (`GROUPFLD1`) |
 |-------|-------------------------|
-| CT | Detox, OP Canaan, PHP Canaan, OP Wilton, Residential |
+| CT | Detox, OP Canaan, PHP Canaan, CA - PHP (Canaan PHP), OP Wilton, Residential |
 | NY | OP Chappaqua, OP Huntington, OP NYC |
 | NJ | OP Ramsey |
 | MA | OP Massachussets (the export's spelling; "Massachusetts" also works) |
@@ -130,7 +130,7 @@ Each division's state:
   `BCB` (as in `BCB Anthem CT`) counts as BCBS.
 - **Only known locations are compared.** A BCBS payer that doesn't end in
   CT, NY, NJ or MA (`BCBS`, `Anthem BCBS`), or a division not in the table
-  above (`CA - PHP`, `Extended Care`, ...), is never flagged. The division
+  above (`Extended Care`, `General Charges`, ...), is never flagged. The division
   must match the whole `GROUPFLD1` value (case-insensitive).
 - **Update Needed rows are out of the Jasmine/Cathy split**, so the rest is
   still divided exactly in half.

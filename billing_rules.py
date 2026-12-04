@@ -99,6 +99,7 @@ DIVISION_STATES = {
     "detox": "CT",
     "op canaan": "CT",
     "php canaan": "CT",
+    "ca - php": "CT",  # Canaan PHP
     "op wilton": "CT",
     "residential": "CT",
     "op chappaqua": "NY",

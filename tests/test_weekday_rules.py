@@ -418,7 +418,7 @@ def test_bcbs_payer_state_is_the_trailing_state_code():
 def test_division_state():
     """Every division on the list maps to its state; anything else is unknown."""
     expected = {
-        "CT": ["Detox", "OP Canaan", "PHP Canaan", "OP Wilton", "Residential"],
+        "CT": ["Detox", "OP Canaan", "PHP Canaan", "CA - PHP", "OP Wilton", "Residential"],
         "NY": ["OP Chappaqua", "OP Huntington", "OP NYC"],
         "NJ": ["OP Ramsey"],
         "MA": ["OP Massachussets", "OP Massachusetts"],
@@ -428,7 +428,7 @@ def test_division_state():
             assert division_state(division) == state, division
     assert division_state("  op   nyc ") == "NY"
     # Whole-value match only, and unlisted divisions are unknown.
-    assert division_state("CA - PHP") is None
+    assert division_state("Extended Care") is None
     assert division_state("OP Wilton Annex") is None
     assert division_state("") is None
     assert division_state(None) is None
@@ -443,7 +443,10 @@ def test_is_bcbs_location_mismatch():
     assert not is_bcbs_location_mismatch("BCBS - Anthem NY", "OP NYC")
     # Unknown on either side is never a mismatch.
     assert not is_bcbs_location_mismatch("BCBS", "OP NYC")
-    assert not is_bcbs_location_mismatch("BCBS - Other NY", "CA - PHP")
+    assert not is_bcbs_location_mismatch("BCBS - Other NY", "Extended Care")
+    # CA - PHP is Canaan PHP, a CT division.
+    assert is_bcbs_location_mismatch("BCBS - Other NY", "CA - PHP")
+    assert not is_bcbs_location_mismatch("BCBS - Other CT", "CA - PHP")
     assert not is_bcbs_location_mismatch("Cigna CT", "OP NYC")
 
 

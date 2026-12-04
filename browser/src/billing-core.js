@@ -33,7 +33,7 @@
   // Which state each division (GROUPFLD1) is in, matched against the whole
   // value, case-insensitively. Same table as DIVISION_STATES in billing_rules.py.
   const DIVISION_STATES = {
-    "detox": "CT", "op canaan": "CT", "php canaan": "CT", "op wilton": "CT", "residential": "CT",
+    "detox": "CT", "op canaan": "CT", "php canaan": "CT", "ca - php": "CT", "op wilton": "CT", "residential": "CT",
     "op chappaqua": "NY", "op huntington": "NY", "op nyc": "NY",
     "op ramsey": "NJ",
     "op massachussets": "MA", "op massachusetts": "MA",
