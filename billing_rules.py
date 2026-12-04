@@ -359,8 +359,14 @@ def is_anthem_payer(payer: str) -> bool:
 
 
 def is_bcb_anthem_ct_php_res_detox(payer: str, service: str) -> bool:
-    """Return True if payer is BCB Anthem CT and service is PHP, Residential, or Detox."""
-    return ("bcb anthem ct" in (payer or "").lower() and
+    """Return True if payer is BCBS Anthem CT and service is PHP, Residential, or Detox.
+
+    The payer is spelled both "BCBS - Anthem CT" and "BCB Anthem CT", so
+    this matches any BCBS (or BCB) Anthem payer whose location is CT (see
+    bcbs_payer_state), not one exact spelling. It used to look only for
+    "bcb anthem ct", which "BCBS - Anthem CT" doesn't contain.
+    """
+    return (bcbs_payer_state(payer) == "CT" and "anthem" in (payer or "").lower() and
             any(s in (service or "").lower() for s in ["partial hospitalization", "residential", "detox"]))
 
 
@@ -375,7 +381,8 @@ class ReportExclusions:
     Cathy's reports come out even after the exclusions are applied.
 
     - exclude_optum: Optum drug screen (utox) rows.
-    - exclude_bcb_anthem_ct: BCB Anthem CT PHP/Residential/Detox rows.
+    - exclude_bcb_anthem_ct: BCBS Anthem CT ("BCBS - Anthem CT" or "BCB
+      Anthem CT") PHP/Residential/Detox rows.
     - exclude_anthem_cathy_jasmine: Anthem rows, from Cathy's and
       Jasmine's reports only.
     - exclude_aetna: Aetna rows.

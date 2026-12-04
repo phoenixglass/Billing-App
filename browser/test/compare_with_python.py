@@ -42,7 +42,7 @@ HEADERS = [
 SERVICES = """Acupuncture - Add'l 15 mins|Acupuncture- Self-Pay OPS|Case Management|Crisis Psychotherapy 30-60min|Detox|Detox Scholarship|Drug Screen 13 Panel OPS|Drug Screen 13 Panel OPS- Group|E-CARE Housing Cost|E-care PHP Housing|E-Care Scholarship|EKG Performance|IOP Canaan|IOP NYC|IOP-Wilton|Medication Admin/Injection|No Show: PHP Group|Nutrition Group|Outpatient 53+|Outpatient Group (75-90 minutes)|Outpatient Withdrawal Management (OWM Appeal)|Partial Hospitalization|PHP Census Tracking|PHP: Virtual|Residential 3.5|Residential Suite|Residential: APPEAL|SBI 30 +|Telemed: Day Treatment Mass|Telemed: IOP|Telemed: Outpatient 53+ minutes|Telemed: Outpatient Group - Adolescent""".split("|")
 PAYERS = ["Cigna", "Aetna", "Aetna -", "Humana", "Optum", "Surest (Optum)", "BCBS - Mass CT", "BCBS",
           "BCB Anthem CT", "Anthem BCBS", "Beacon", "Oxford", "UnitedHealthcare", "Self Pay",
-          "BCBS - Other CT", "BCBS - Anthem NY", "BCBS - Other NY", "BCBS - Anthem NJ", "BCBS - Other MA"]
+          "BCBS - Other CT", "BCBS - Anthem CT", "BCBS - Anthem NY", "BCBS - Other NY", "BCBS - Anthem NJ", "BCBS - Other MA"]
 DIVS = ["CA - PHP", "Detox", "Extended Care", "General Charges", "OP Canaan", "OP Chappaqua",
         "OP Huntington", "OP Massachussets", "OP NYC", "OP Ramsey", "OP Wilton", "Residential",
         "PHP Canaan"]

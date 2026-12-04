@@ -104,7 +104,8 @@
   const isAnthemPayer = (payer) => lower(payer).includes("anthem");
   const isWmProgramLevel = (v) => (v === null || v === undefined ? "" : text(v)).toUpperCase().includes("WM");
   function isBcbAnthemCtPhpResDetox(payer, service) {
-    return lower(payer).includes("bcb anthem ct") &&
+    // "BCBS - Anthem CT" or "BCB Anthem CT": any BCBS Anthem payer located in CT.
+    return bcbsPayerState(payer) === "CT" && lower(payer).includes("anthem") &&
       ["partial hospitalization", "residential", "detox"].some((s) => lower(service).includes(s));
   }
 

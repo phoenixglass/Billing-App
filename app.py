@@ -508,9 +508,9 @@ exclude_optum = st.checkbox(
 )
 
 exclude_bcb_anthem_ct = st.checkbox(
-    "Exclude BCB Anthem CT for PHP, Residential, and Detox",
+    "Exclude BCBS Anthem CT for PHP, Residential, and Detox",
     value=False,
-    help="When checked, rows where the payer is BCB Anthem CT and the service is PHP (Partial Hospitalization), Residential, or Detox will be excluded from all individual staff workbooks."
+    help="When checked, rows where the payer is BCBS Anthem CT (BCBS - Anthem CT or BCB Anthem CT) and the service is PHP (Partial Hospitalization), Residential, or Detox will be excluded from all individual staff workbooks."
 )
 
 exclude_anthem_cathy_jasmine_owm = st.checkbox(

@@ -372,6 +372,13 @@ def test_report_exclusions():
     assert not ReportExclusions(exclude_optum=True).excludes("Jasmine", "Optum", "Therapy", "")
     assert ReportExclusions(exclude_bcb_anthem_ct=True).excludes(
         "Jasmine", "BCB Anthem CT", "Residential Program", "")
+    # The export's other spelling, "BCBS - Anthem CT", is the same payer.
+    bcb = ReportExclusions(exclude_bcb_anthem_ct=True)
+    assert bcb.excludes("Jasmine", "BCBS - Anthem CT", "Detox", "")
+    assert bcb.excludes("Jasmine", "BCBS - Anthem CT", "Partial Hospitalization", "")
+    assert not bcb.excludes("Jasmine", "BCBS - Anthem CT", "IOP NYC", "")
+    assert not bcb.excludes("Jasmine", "BCBS - Anthem NY", "Detox", "")
+    assert not bcb.excludes("Jasmine", "BCBS - Other CT", "Detox", "")
     assert ReportExclusions(exclude_detox_residential=True).excludes(
         "CB", "Magellan", "Detox Admission", "")
 

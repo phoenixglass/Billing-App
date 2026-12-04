@@ -173,7 +173,7 @@ schedule above. The command-line script takes the same options as flags.
 | Option | Flag | Effect |
 |--------|------|--------|
 | Exclude Optum insurance | — | Optum utox (drug screen) rows are left out of the individual workbooks. |
-| Exclude BCB Anthem CT for PHP, Residential, and Detox | — | Those BCB Anthem CT rows are left out of the individual workbooks. |
+| Exclude BCBS Anthem CT for PHP, Residential, and Detox | — | Those BCBS Anthem CT rows (spelled `BCBS - Anthem CT` or `BCB Anthem CT`) are left out of the individual workbooks. |
 | Remove Anthem from Cathy and Jasmine reports | — | Anthem rows are left out of Cathy's and Jasmine's workbooks. |
 | Don't give anyone Detox or Residential | — | Detox/Residential rows are left out of every individual workbook. |
 | Include Programming (Detox/Residential) today | `--include-programming` | Programming bills regardless of the weekday, so it can be worked on a Monday or Wednesday. Billable Programming rows are split between Jasmine and Cathy as usual. E-care is unaffected and stays Tuesday-only. |
