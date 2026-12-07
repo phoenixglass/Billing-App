@@ -48,7 +48,7 @@ app's real `process_workbook` and through this version's code (in Node, via
 `test/run.js`), then compares every output workbook: file names, sheets, every
 cell value, the Status dropdown, column widths, and the summary numbers. It
 covers the demo files (if given) and random reports built from the real
-export's columns and category values, on every weekday, with 14 combinations of
+export's columns and category values, on every weekday, with 17 combinations of
 the per-run options. The first `--prefixed-seeds` inputs (default 2) are also
 re-saved with namespace-prefixed XML, with the data sheet stored as
 `xl/worksheets/sheet.xml` next to a second tab, and with both, and run again,

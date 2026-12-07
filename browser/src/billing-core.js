@@ -107,6 +107,7 @@
   const isIopService = (service) => lower(service).includes("iop");
   const isDayTreatmentService = (service) => lower(service).includes("day treatment");
   const billsLikeIop = (service) => isIopService(service) || isDayTreatmentService(service);
+  const isAcupunctureService = (service) => (service || "").toLowerCase().includes("acupuncture");
   const isProfessionalClaimType = (claimType) => (claimType || "").trim().toUpperCase() === "CMS-1500";
   const isAetnaPayer = (payer) => lower(payer).includes("aetna");
   const isAnthemPayer = (payer) => lower(payer).includes("anthem");
@@ -207,10 +208,10 @@
     }
   }
 
-  function validateCustomReportName(name) {
+  function validateCustomReportName(name, report) {
     if (name && RESERVED_STAFF_NAMES.map((n) => n.toLowerCase()).includes(name.trim().toLowerCase())) {
       throw new Error(`'${name}' is already a reserved staff name (${RESERVED_STAFF_NAMES.join(", ")}); ` +
-        "choose a different name for the custom report.");
+        `choose a different name for ${report || "the custom report"}.`);
     }
   }
 
@@ -356,6 +357,12 @@
       // Cathy, or a custom report, billable today or not.
       if (updateNeeded) { fixed.set(row, UPDATE_NEEDED); others.push(row); continue; }
 
+      // Acupuncture (optional): every Insurance acupuncture row goes to the
+      // named person, whatever the claim type or weekday.
+      if (o.acupunctureStaff && isAcupunctureService(service)) {
+        fixed.set(row, o.acupunctureStaff); others.push(row); continue;
+      }
+
       if (customActive && (!professionalOnly || isProfessionalClaimType(claimType)) &&
           matchesAnyTerm(payer, o.customReportPayerTerms)) {
         fixed.set(row, o.customReportName); others.push(row); continue;
@@ -412,6 +419,7 @@
     opts = opts || {};
     const exclusions = new ReportExclusions(opts);
     if (opts.customReportName) validateCustomReportName(opts.customReportName);
+    if (opts.acupunctureStaff) validateCustomReportName(opts.acupunctureStaff, "acupuncture");
 
     const dateToken = extractDateFromFilename(filename);
     if (!dateToken) throw new Error("Filename must contain 8 digits (MMDDYYYY)");
@@ -424,6 +432,7 @@
       exclusions, phpToJasmine: opts.phpToJasmine, customReportName: opts.customReportName,
       customReportPayerTerms: opts.customReportPayerTerms,
       customReportProfessionalOnly: opts.customReportProfessionalOnly,
+      acupunctureStaff: opts.acupunctureStaff,
     });
 
     // Export columns; a later duplicate header wins, like app.py.
@@ -441,6 +450,7 @@
 
     const staffReports = opts.skipCathy ? ["Jasmine", "CB"] : ["Cathy", "Jasmine", "CB"];
     if (opts.customReportName) staffReports.push(opts.customReportName);
+    if (opts.acupunctureStaff && !staffReports.includes(opts.acupunctureStaff)) staffReports.push(opts.acupunctureStaff);
 
     const reports = [];
     for (const staff of staffReports) {
@@ -478,7 +488,7 @@
   return {
     plain, pyStr, text, parseTerms, matchesAnyTerm, isEcare, isDrugScreen, isPhpService,
     isWithdrawalManagementService, isProgrammingService, isIopService, isDayTreatmentService,
-    billsLikeIop, isProfessionalClaimType, isWmProgramLevel, isNonBillableServiceForWeekday,
+    billsLikeIop, isAcupunctureService, isProfessionalClaimType, isWmProgramLevel, isNonBillableServiceForWeekday,
     ReportExclusions, validateCustomReportName, extractDateFromFilename, getFilenamePrefix,
     parseWeekdayFromToken, splitDayForDateToken, extractInvalid, assignStaff, processTable,
     RESERVED_STAFF_NAMES, UPDATE_NEEDED, divisionState, bcbsPayerState, isBcbsLocationMismatch,

@@ -278,7 +278,8 @@ def process_workbook(uploaded_file, exclude_optum: bool = False,
                      custom_report_payer_terms: list = None,
                      custom_report_professional_only: bool = True,
                      division_exclude_payer_terms: list = None,
-                     division_exclude_division_terms: list = None):
+                     division_exclude_division_terms: list = None,
+                     acupuncture_staff: str = None):
     """Process the uploaded workbook.
 
     The exclude_* flags and include_programming/skip_cathy are all per-run
@@ -319,6 +320,10 @@ def process_workbook(uploaded_file, exclude_optum: bool = False,
     workbook, without a code change. See assign_staff's docstring for the
     exact placement/priority rules.
 
+    acupuncture_staff, when set, gives every Insurance acupuncture row (any
+    claim type, any day) to that named staff member, who gets their own
+    workbook. See assign_staff's docstring for where it sits.
+
     Insurance rows whose BCBS payer is for a different state than their
     division are marked "Update Needed" in the Masters and listed in a
     "Funding Source Updates - MMDDYYYY.xlsx" report instead of going to
@@ -338,6 +343,8 @@ def process_workbook(uploaded_file, exclude_optum: bool = False,
     )
     if custom_report_name:
         validate_custom_report_name(custom_report_name)
+    if acupuncture_staff:
+        validate_custom_report_name(acupuncture_staff, report="acupuncture")
     tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix='.xlsx') as tmp:
@@ -364,7 +371,8 @@ def process_workbook(uploaded_file, exclude_optum: bool = False,
             php_to_jasmine=php_to_jasmine,
             custom_report_name=custom_report_name,
             custom_report_payer_terms=custom_report_payer_terms,
-            custom_report_professional_only=custom_report_professional_only)
+            custom_report_professional_only=custom_report_professional_only,
+            acupuncture_staff=acupuncture_staff)
 
         output_files = {}
 
@@ -400,6 +408,10 @@ def process_workbook(uploaded_file, exclude_optum: bool = False,
         staff_reports = ["Jasmine", "CB"] if skip_cathy else ["Cathy", "Jasmine", "CB"]
         if custom_report_name:
             staff_reports.append(custom_report_name)
+        # The person given acupuncture gets one too (one workbook if they're
+        # also the custom report's staff).
+        if acupuncture_staff and acupuncture_staff not in staff_reports:
+            staff_reports.append(acupuncture_staff)
 
         for staff_name in staff_reports:
             new_wb = openpyxl.Workbook()
@@ -588,6 +600,21 @@ split_day_choice = st.selectbox(
 )
 split_day = SPLIT_DAY_CHOICES[split_day_choice]
 
+st.markdown("**Acupuncture (optional) — give acupuncture to another person**")
+
+acupuncture_staff = st.text_input(
+    "Give acupuncture to (staff name, leave blank to skip)",
+    value="",
+    help=(
+        "When set, every Insurance acupuncture row goes to this person, with "
+        "their own workbook: CMS-1500 acupuncture is taken out of the "
+        "Jasmine/Cathy split, and acupuncture on any other claim type (e.g. "
+        "Standard Invoice), which is otherwise Unable to Bill, goes to them "
+        "too. Self Pay acupuncture still goes to CB. Must not be Jasmine, CB, "
+        "Melissa, Cathy, Unable to Bill, or Update Needed."
+    ),
+).strip()
+
 st.markdown("**Custom report (optional, no code change needed) — route a payer to a new staff member**")
 
 custom_report_name = st.text_input(
@@ -736,6 +763,7 @@ if uploaded_file is not None:
             exclude_scope=custom_exclude_scope,
             division_exclude_payer_terms=division_exclude_payer_terms,
             division_exclude_division_terms=division_exclude_division_terms,
+            acupuncture_staff=acupuncture_staff or None,
         )
 
         if wm_count > 0:
@@ -757,6 +785,9 @@ if uploaded_file is not None:
 
         if php_to_jasmine:
             st.info("PHP: Insurance PHP rows went to **Jasmine** this run, not Melissa.")
+
+        if acupuncture_staff:
+            st.info(f"Acupuncture: Insurance acupuncture rows went to **{acupuncture_staff}** this run.")
 
         if skip_cathy:
             st.info(f"Split day: **Day {split_day_used}** — Cathy was skipped, so Jasmine has the whole shared pool.")

@@ -935,6 +935,155 @@ def test_funding_source_updates_workbook_lists_only_update_needed_rows():
     assert unbilled.build_funding_source_updates_workbook(ws) is None
 
 
+
+# --- Give acupuncture to another person (acupuncture_staff) ---------------
+
+def test_acupuncture_staff_gets_insurance_acupuncture_on_any_claim_type():
+    """Every Insurance acupuncture row goes to acupuncture_staff: CMS-1500
+    (otherwise Jasmine/Cathy) and Standard Invoice/837I/blank (otherwise
+    Unable to Bill)."""
+    rows = [
+        ("Insurance", "Acupuncture - Add'l 15 mins", "Cigna", "Adams, Ann", "CMS-1500"),
+        ("Insurance", "Acupuncture", "Cigna", "Baker, Bob", "Standard Invoice"),
+        ("Insurance", "ACUPUNCTURE", "Oxford", "Carter, Cal", "837I"),
+        ("Insurance", "Acupuncture", "Oxford", "Diaz, Dee", None),
+        ("Insurance", "Individual Therapy", "Cigna", "Evans, Eve", "CMS-1500"),
+        ("Insurance", "Individual Therapy", "Cigna", "Zeller, Zoe", "CMS-1500"),
+    ]
+    # Monday through Sunday: the weekday makes no difference.
+    for token in ("08312026", "09012026", "09022026", "09032026",
+                  "09042026", "09052026", "09062026"):
+        ws = _sheet(rows)
+        assign_staff(ws, token, acupuncture_staff="Lin")
+        staff = _staff_by_client(ws)
+        for client in ("Adams, Ann", "Baker, Bob", "Carter, Cal", "Diaz, Dee"):
+            assert staff[client] == "Lin", (token, client, staff[client])
+        # Non-acupuncture rows are untouched: the two left split one each.
+        assert sorted([staff["Evans, Eve"], staff["Zeller, Zoe"]]) == ["Cathy", "Jasmine"]
+
+
+def test_without_acupuncture_staff_acupuncture_follows_the_standard_schedule():
+    """Off by default: CMS-1500 acupuncture is in the pool, Standard Invoice
+    acupuncture is Unable to Bill."""
+    ws = _sheet([
+        ("Insurance", "Acupuncture", "Cigna", "Adams, Ann", "CMS-1500"),
+        ("Insurance", "Acupuncture", "Cigna", "Baker, Bob", "Standard Invoice"),
+    ])
+    assign_staff(ws, WEDNESDAY)
+    staff = _staff_by_client(ws)
+    assert staff["Adams, Ann"] in ("Jasmine", "Cathy")
+    assert staff["Baker, Bob"] == "Unable to Bill"
+
+    ws = _sheet([("Insurance", "Acupuncture", "Cigna", "Adams, Ann", "CMS-1500")])
+    assign_staff(ws, WEDNESDAY, acupuncture_staff="")
+    assert _staff_by_client(ws)["Adams, Ann"] in ("Jasmine", "Cathy")
+
+
+def test_self_pay_acupuncture_stays_with_cb():
+    """Self Pay overrides everything, acupuncture_staff included."""
+    ws = _sheet([
+        ("Self Pay", "Acupuncture- Self-Pay OPS", "Self Pay", "Adams, Ann", "Standard Invoice"),
+        ("Self Pay", "Acupuncture", "Self Pay", "Baker, Bob", "CMS-1500"),
+        # Neither Insurance nor Self Pay: still Unable to Bill.
+        ("", "Acupuncture", "Cigna", "Carter, Cal", "CMS-1500"),
+    ])
+    assign_staff(ws, WEDNESDAY, acupuncture_staff="Lin")
+    staff = _staff_by_client(ws)
+    assert staff["Adams, Ann"] == "CB"
+    assert staff["Baker, Bob"] == "CB"
+    assert staff["Carter, Cal"] == "Unable to Bill"
+
+
+def test_acupuncture_leaves_the_pool_before_the_split():
+    """Acupuncture rows come out of the shared pool, so the rest still split
+    exactly in half."""
+    rows = _pool_rows(30, prefix="Acu", service="Acupuncture")
+    rows += _pool_rows(100, payer="Optum")
+    ws = _sheet(rows)
+    assign_staff(ws, WEDNESDAY, acupuncture_staff="Lin")
+    assignments = _assignments(ws)
+    assert assignments.count("Lin") == 30
+    assert assignments.count("Jasmine") == 50
+    assert assignments.count("Cathy") == 50
+
+    # With Cathy skipped, Jasmine gets the rest of the pool, not acupuncture.
+    ws = _sheet(rows)
+    assign_staff(ws, WEDNESDAY, acupuncture_staff="Lin", skip_cathy=True)
+    assignments = _assignments(ws)
+    assert assignments.count("Lin") == 30
+    assert assignments.count("Jasmine") == 100
+
+
+def test_acupuncture_priority():
+    """Update Needed and the O'Flynn Karen rule come before acupuncture;
+    acupuncture comes before the custom report."""
+    ws = _division_sheet([
+        ("OP NYC", "Insurance", "Acupuncture", "BCBS - Anthem CT", "Adams, Ann", "CMS-1500"),
+        ("OP Wilton", "Insurance", "Acupuncture", "Cigna", "Baker, Bob", "Standard Invoice"),
+        ("OP Wilton", "Insurance", "Individual Therapy", "Cigna", "Carter, Cal", "CMS-1500"),
+    ])
+    assign_staff(ws, WEDNESDAY, acupuncture_staff="Lin",
+                 custom_report_name="Karen", custom_report_payer_terms=["cigna"],
+                 custom_report_professional_only=False)
+    staff = _staff_by_client(ws)
+    assert staff["Adams, Ann"] == "Update Needed"
+    assert staff["Baker, Bob"] == "Lin"
+    assert staff["Carter, Cal"] == "Karen"
+
+    wb = Workbook()
+    ws = wb.active
+    ws.append(HEADERS)
+    ws.append(["", "OP NYC", "Insurance", "Acupuncture", "Cigna", "O'Flynn, Karen",
+               "OP", "Adams, Ann", "CMS-1500"])
+    ws.append(["", "OP NYC", "Insurance", "Acupuncture", "Cigna", "Smith, John",
+               "NYC-OP WM", "Baker, Bob", "CMS-1500"])
+    assign_staff(ws, WEDNESDAY, acupuncture_staff="Lin")
+    staff = _staff_by_client(ws)
+    assert staff["Adams, Ann"] == "Unable to Bill"
+    assert staff["Baker, Bob"] == "Melissa"  # only Melissa bills WM
+
+
+def test_acupuncture_staff_name_is_validated():
+    """The acupuncture person can't be a reserved staff name."""
+    try:
+        unbilled.validate_custom_report_name("Jasmine", report="acupuncture")
+        assert False, "expected ValueError"
+    except ValueError as e:
+        assert "acupuncture" in str(e)
+    unbilled.validate_custom_report_name("Lin", report="acupuncture")
+
+
+def test_cli_exports_a_workbook_for_the_acupuncture_person():
+    """The CLI saves the acupuncture person's own workbook (once, even when
+    they're also the custom report's staff), with the Status dropdown."""
+    import tempfile
+    import openpyxl
+    with tempfile.TemporaryDirectory() as d:
+        folder = Path(d) / "Unbilled Reports"
+        folder.mkdir()
+        for custom in (None, "Lin"):
+            path = folder / "Unbilled Revenue 09022026.xlsx"
+            wb = Workbook()
+            ws = wb.active
+            ws.append(["GROUPFLD1", "GROUPFLD2", "Service", "Payer", "Billing Provider",
+                       "Program Level", "Client", "Claim Type", "Billable Status"])
+            ws.append(["OP Wilton", "Insurance", "Acupuncture", "Cigna", "Smith, John",
+                       "OP", "Adams, Ann", "Standard Invoice", "Valid for Billing"])
+            ws.append(["OP Wilton", "Insurance", "Individual Therapy", "Oxford", "Smith, John",
+                       "OP", "Baker, Bob", "CMS-1500", "Valid for Billing"])
+            wb.save(path)
+            unbilled.main(str(path), acupuncture_staff="Lin",
+                          custom_report_name=custom,
+                          custom_report_payer_terms=["oxford"] if custom else None)
+            out = list(folder.rglob("* - Lin.xlsx"))
+            assert len(out) == 1, out
+            lin = openpyxl.load_workbook(out[0]).active
+            client_col = [c.value for c in lin[1]].index("Client")
+            clients = sorted(r[client_col] for r in lin.iter_rows(min_row=2, values_only=True))
+            assert clients == (["Adams, Ann", "Baker, Bob"] if custom else ["Adams, Ann"])
+            assert lin.data_validations.dataValidation  # Status dropdown
+            out[0].unlink()
+
 if __name__ == '__main__':
     for name, test in sorted(
         (name, obj) for name, obj in list(globals().items())
