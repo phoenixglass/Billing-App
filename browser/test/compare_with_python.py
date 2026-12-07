@@ -85,6 +85,15 @@ OPTION_SETS = [
       "custom_report_name": "Karen", "custom_report_payer_terms": ["oxford"],
       "division_exclude_payer_terms": ["cigna"], "division_exclude_division_terms": ["wilton"],
       "split_day": "B", "include_programming": True}),
+    ({"acupunctureStaff": "Lin"}, {"acupuncture_staff": "Lin"}),
+    # Acupuncture and the custom report together (an acupuncture row whose
+    # payer the custom report also names), then both given to one person.
+    ({"acupunctureStaff": "Lin", "customReportName": "Karen", "customReportPayerTerms": ["cigna"],
+      "customReportProfessionalOnly": False, "excludeAetna": True, "splitDay": "A"},
+     {"acupuncture_staff": "Lin", "custom_report_name": "Karen", "custom_report_payer_terms": ["cigna"],
+      "custom_report_professional_only": False, "exclude_aetna": True, "split_day": "A"}),
+    ({"acupunctureStaff": "Karen", "customReportName": "Karen", "customReportPayerTerms": ["oxford"]},
+     {"acupuncture_staff": "Karen", "custom_report_name": "Karen", "custom_report_payer_terms": ["oxford"]}),
 ]
 
 

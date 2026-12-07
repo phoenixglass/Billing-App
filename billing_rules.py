@@ -232,6 +232,12 @@ def bills_like_iop(service: str) -> bool:
     return is_iop_service(service) or is_day_treatment_service(service)
 
 
+def is_acupuncture_service(service: str) -> bool:
+    """Return True for an acupuncture service (e.g. "Acupuncture - Add'l 15
+    mins"), case-insensitive."""
+    return "acupuncture" in (service or "").lower()
+
+
 def is_professional_claim_type(claim_type: str) -> bool:
     """Return True if the Claim Type column value is CMS-1500 (Professional).
 
@@ -474,19 +480,24 @@ class ReportExclusions:
 
 
 # Staff names assign_staff already routes rows to on its own. A custom
-# report's name (see assign_staff's custom_report_name) must not collide
+# report's name (see assign_staff's custom_report_name), or the name
+# acupuncture is given to (acupuncture_staff), must not collide
 # with one of these, or its rows would be indistinguishable from that
 # staff's own.
 RESERVED_STAFF_NAMES = ("Jasmine", "CB", "Melissa", "Cathy", "Unable to Bill", UPDATE_NEEDED)
 
 
-def validate_custom_report_name(name: str) -> None:
-    """Raise ValueError if name collides with a reserved staff name."""
+def validate_custom_report_name(name: str, report: str = "the custom report") -> None:
+    """Raise ValueError if name collides with a reserved staff name.
+
+    report names the option in the error message (the custom report, or
+    the acupuncture report).
+    """
     if name and name.strip().lower() in {n.lower() for n in RESERVED_STAFF_NAMES}:
         raise ValueError(
             f"'{name}' is already a reserved staff name "
             f"({', '.join(RESERVED_STAFF_NAMES)}); choose a different name "
-            "for the custom report."
+            f"for {report}."
         )
 
 
@@ -495,7 +506,8 @@ def assign_staff(ws, date_token: str = None, include_programming: bool = False,
                  exclusions: ReportExclusions = None,
                  custom_report_name: str = None, custom_report_payer_terms: list = None,
                  custom_report_professional_only: bool = True,
-                 php_to_jasmine: bool = False):
+                 php_to_jasmine: bool = False,
+                 acupuncture_staff: str = None):
     """Assign staff names based on the standard daily billing rules.
 
     This is the single copy of the assignment engine: app.py (the Streamlit
@@ -575,6 +587,14 @@ def assign_staff(ws, date_token: str = None, include_programming: bool = False,
       restricts it to the CMS-1500 claim type; set it False to match
       any claim type instead. The name must not collide with a reserved
       staff name (see RESERVED_STAFF_NAMES/validate_custom_report_name).
+    - acupuncture_staff: when set, every Insurance acupuncture row (see
+      is_acupuncture_service), on any claim type and any day, goes to this
+      named staff member instead of the Jasmine/Cathy pool or Unable to
+      Bill. It sits where the custom report does (after Self Pay, Melissa,
+      the O'Flynn Karen rule and Update Needed) and comes before the
+      custom report, so an acupuncture row whose payer the custom report
+      also names goes to acupuncture_staff. The name must not collide with
+      a reserved staff name; it may be the same as custom_report_name.
 
     Args:
         ws: Worksheet to process
@@ -593,6 +613,8 @@ def assign_staff(ws, date_token: str = None, include_programming: bool = False,
             custom_report_name.
         custom_report_professional_only: When True (default), the custom
             report only claims Professional (CMS-1500) rows. Set False to match any claim type.
+        acupuncture_staff: When set, the staff name every Insurance
+            acupuncture row goes to (any claim type, every day).
 
     Returns:
         The split day that was used for this run, "A" or "B".
@@ -720,6 +742,14 @@ def assign_staff(ws, date_token: str = None, include_programming: bool = False,
         # Update Needed and listed in the Funding Source Updates report.
         if update_needed:
             fixed_staff[row] = UPDATE_NEEDED
+            other_rows.append(row)
+            continue
+
+        # Acupuncture (optional): every Insurance acupuncture row goes to
+        # the named person, whatever the claim type or weekday -- including
+        # the non-CMS-1500 ones that would otherwise be Unable to Bill.
+        if acupuncture_staff and is_acupuncture_service(service):
+            fixed_staff[row] = acupuncture_staff
             other_rows.append(row)
             continue
 

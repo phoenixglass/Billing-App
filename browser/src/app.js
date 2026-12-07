@@ -23,6 +23,7 @@
       customReportName: $("customName").value.trim() || null,
       customReportPayerTerms: Core.parseTerms($("customPayers").value),
       customReportProfessionalOnly: $("customProfessionalOnly").checked,
+      acupunctureStaff: $("acupunctureStaff").value.trim() || null,
       payerTerms: Core.parseTerms($("excludePayers").value),
       serviceTerms: Core.parseTerms($("excludeServices").value),
       scope: ["Jasmine", "Cathy", "CB"].filter((n) => $("scope" + n).checked),
@@ -119,6 +120,9 @@
         `in the Masters report, and listed in <strong>${escapeHtml(result.updatesFilename)}</strong>.`));
     }
     if (o.phpToJasmine) out.appendChild(note("info", "PHP: Insurance PHP rows went to <strong>Jasmine</strong> this run, not Melissa."));
+    if (o.acupunctureStaff) {
+      out.appendChild(note("info", `Acupuncture: Insurance acupuncture rows went to <strong>${escapeHtml(o.acupunctureStaff)}</strong> this run.`));
+    }
     let split;
     if (o.skipCathy) split = `Split day: <strong>Day ${result.splitDay}</strong> — Cathy was skipped, so Jasmine has the whole shared pool.`;
     else if (result.splitDay === "A") split = "Split day: <strong>Day A</strong> — Jasmine has the A-M half, Cathy has the N-Z half.";

@@ -106,7 +106,8 @@ def step_1_extract_invalid(ws):
 
 def export_staff_workbooks(wb, wb_path, date_token, exclusions: ReportExclusions = None,
                            skip_cathy: bool = False,
-                           custom_report_name: str = None):
+                           custom_report_name: str = None,
+                           acupuncture_staff: str = None):
     """Export separate workbooks for Cathy, Jasmine, and CB, plus the
     "Funding Source Updates - MMDDYYYY" report when any row is Update
     Needed (a BCBS funding source for a different state than its division).
@@ -128,6 +129,9 @@ def export_staff_workbooks(wb, wb_path, date_token, exclusions: ReportExclusions
         custom_report_name: when set, also export this staff member's
             workbook (the rows assign_staff routed to them via
             --custom-report-name/--custom-report-payers).
+        acupuncture_staff: when set, also export this staff member's
+            workbook (the Insurance acupuncture rows --acupuncture-to gave
+            them). One workbook if it's also the custom report's name.
     """
 
     ws = wb.active
@@ -169,6 +173,8 @@ def export_staff_workbooks(wb, wb_path, date_token, exclusions: ReportExclusions
     staff_reports = ["Jasmine", "CB"] if skip_cathy else ["Cathy", "Jasmine", "CB"]
     if custom_report_name:
         staff_reports.append(custom_report_name)
+    if acupuncture_staff and acupuncture_staff not in staff_reports:
+        staff_reports.append(acupuncture_staff)
 
     for staff_name in staff_reports:
         # Create new workbook
@@ -237,7 +243,8 @@ def main(workbook_path, include_programming: bool = False, exclude_aetna: bool =
          custom_report_payer_terms: list = None,
          custom_report_professional_only: bool = True,
          division_exclude_payer_terms: list = None,
-         division_exclude_division_terms: list = None):
+         division_exclude_division_terms: list = None,
+         acupuncture_staff: str = None):
     """Main workflow.
 
     The optional flags mirror the checkboxes in the Streamlit app and
@@ -265,6 +272,9 @@ def main(workbook_path, include_programming: bool = False, exclude_aetna: bool =
           (--custom-report-name/--custom-report-payers/
           --custom-report-any-claim-type): matching rows go to a new named
           staff member with their own workbook.
+      acupuncture_staff   - (--acupuncture-to) every Insurance acupuncture
+          row, any claim type, goes to this named staff member with their
+          own workbook. Self Pay acupuncture still goes to CB.
       division_exclude_payer_terms/division_exclude_division_terms - remove
           a funding source (Payer) by division (--exclude-payer-by-division-payers/
           --exclude-payer-by-division-divisions), each a comma-separated
@@ -277,6 +287,8 @@ def main(workbook_path, include_programming: bool = False, exclude_aetna: bool =
     """
     if custom_report_name:
         validate_custom_report_name(custom_report_name)
+    if acupuncture_staff:
+        validate_custom_report_name(acupuncture_staff, report="acupuncture")
 
     # Load workbook
     wb = openpyxl.load_workbook(workbook_path)
@@ -310,14 +322,16 @@ def main(workbook_path, include_programming: bool = False, exclude_aetna: bool =
                  php_to_jasmine=php_to_jasmine,
                  custom_report_name=custom_report_name,
                  custom_report_payer_terms=custom_report_payer_terms,
-                 custom_report_professional_only=custom_report_professional_only)
+                 custom_report_professional_only=custom_report_professional_only,
+                 acupuncture_staff=acupuncture_staff)
 
     # Step 7: Export individual workbooks (only if date_token is available)
     if date_token:
         export_staff_workbooks(wb, workbook_path, date_token,
                                exclusions=exclusions,
                                skip_cathy=skip_cathy,
-                               custom_report_name=custom_report_name)
+                               custom_report_name=custom_report_name,
+                               acupuncture_staff=acupuncture_staff)
     else:
         print("Skipping individual workbook export due to missing date token")
 
@@ -386,6 +400,12 @@ if __name__ == "__main__":
                         help="By default the custom report only claims Professional "
                              "(CMS-1500) rows. Set this to match "
                              "any claim type instead.")
+    parser.add_argument("--acupuncture-to", default=None, metavar="NAME",
+                        help="Give acupuncture to another person: every Insurance "
+                             "acupuncture row (any claim type) goes to NAME, who gets "
+                             "their own workbook. Self Pay acupuncture still goes to "
+                             "CB. Must not be Jasmine, CB, Melissa, Cathy, Unable to "
+                             "Bill, or Update Needed.")
     parser.add_argument("--exclude-payer-by-division-payers", default="",
                         help="Comma-separated funding source (Payer) terms "
                              "(case-insensitive substring match) to remove by "
@@ -417,4 +437,5 @@ if __name__ == "__main__":
              custom_report_payer_terms=parse_terms(args.custom_report_payers),
              custom_report_professional_only=not args.custom_report_any_claim_type,
              division_exclude_payer_terms=parse_terms(args.exclude_payer_by_division_payers),
-             division_exclude_division_terms=parse_terms(args.exclude_payer_by_division_divisions))
+             division_exclude_division_terms=parse_terms(args.exclude_payer_by_division_divisions),
+             acupuncture_staff=(args.acupuncture_to or "").strip() or None)
